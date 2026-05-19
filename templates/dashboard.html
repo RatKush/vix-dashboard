@@ -1,0 +1,1114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VIX Term Structure · Research Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@300;400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:      #080c14;
+  --bg1:     #0d1220;
+  --bg2:     #111827;
+  --bg3:     #1a2236;
+  --border:  #1e2d45;
+  --border2: #243350;
+  --text:    #c8d6e8;
+  --muted:   #4a6080;
+  --accent:  #3b82f6;
+  --green:   #10b981;
+  --red:     #ef4444;
+  --yellow:  #f59e0b;
+  --purple:  #8b5cf6;
+  --cyan:    #06b6d4;
+  --mono:    'IBM Plex Mono', monospace;
+  --sans:    'IBM Plex Sans', sans-serif;
+}
+* { box-sizing:border-box; margin:0; padding:0; }
+html, body { height:100%; }
+body { background:var(--bg); color:var(--text); font-family:var(--sans); font-size:13px; overflow-x:hidden; }
+
+/* ── Layout ── */
+.shell { display:flex; min-height:100vh; }
+.sidebar { width:220px; flex-shrink:0; background:var(--bg1); border-right:1px solid var(--border); position:fixed; top:0; left:0; height:100vh; overflow-y:auto; z-index:100; display:flex; flex-direction:column; }
+.main { margin-left:220px; padding:20px 24px; width: calc(100% - 220px); max-width: none; }
+
+/* ── Sidebar ── */
+.sidebar-logo { padding:20px 16px 14px; border-bottom:1px solid var(--border); }
+.sidebar-logo .title { font-family:var(--mono); font-size:11px; font-weight:600; letter-spacing:.12em; color:var(--accent); text-transform:uppercase; }
+.sidebar-logo .sub { font-size:10px; color:var(--muted); margin-top:2px; font-family:var(--mono); }
+.nav-section { padding:12px 16px 4px; font-size:9px; font-weight:600; letter-spacing:.14em; color:var(--muted); text-transform:uppercase; font-family:var(--mono); }
+.nav-item { display:flex; align-items:center; gap:8px; padding:7px 16px; cursor:pointer; color:var(--text); font-size:12px; transition:all .15s; border-left:2px solid transparent; }
+.nav-item:hover { background:var(--bg2); color:#fff; }
+.nav-item.active { border-left-color:var(--accent); background:var(--bg2); color:#fff; }
+.nav-item .ico { font-size:13px; width:16px; text-align:center; }
+.sidebar-footer { margin-top:auto; padding:12px 16px; border-top:1px solid var(--border); font-size:10px; color:var(--muted); font-family:var(--mono); }
+#reload-btn { margin:8px 12px; padding:6px 10px; background:var(--bg3); border:1px solid var(--border2); color:var(--text); border-radius:4px; cursor:pointer; font-family:var(--mono); font-size:11px; width:calc(100% - 24px); transition:all .15s; }
+#reload-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* ── Sections ── */
+.section { display:none; }
+.section.active { display:block; }
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:16px; padding-bottom:10px; border-bottom:1px solid var(--border); }
+.section-title { font-family:var(--mono); font-size:12px; font-weight:600; letter-spacing:.1em; color:#fff; text-transform:uppercase; }
+
+/* ── Grid ── */
+.grid { display:grid; gap:12px; }
+.g2 { grid-template-columns:1fr 1fr; }
+.g3 { grid-template-columns:1fr 1fr 1fr; }
+.g4 { grid-template-columns:repeat(4,1fr); }
+.g12 { grid-template-columns:1fr 2fr; }
+.g21 { grid-template-columns:2fr 1fr; }
+.grid.regime-layout {
+  grid-template-columns: 1fr;
+}
+/* ── Cards ── */
+.card { background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:14px; }
+.card-title { font-family:var(--mono); font-size:9px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); margin-bottom:10px; }
+.card.accent-border { border-top:2px solid var(--accent); }
+
+/* ── Regime badges ── */
+.badge { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:3px; font-size:11px; font-weight:600; font-family:var(--mono); letter-spacing:.03em; }
+.regime-kv { display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-bottom:1px solid var(--border); }
+.regime-kv:last-child { border-bottom:none; }
+.regime-kv .k { font-size:11px; color:var(--muted); }
+.regime-kv .v { font-size:11px; font-weight:600; font-family:var(--mono); }
+
+/* ── Tables ── */
+.tbl-wrap { overflow-x:auto; max-height:480px; overflow-y:auto; }
+table.dt { width:100%; border-collapse:collapse; font-size:11.5px; }
+table.dt th { background:var(--bg1); color:var(--muted); padding:6px 10px; text-align:left; font-weight:600; font-size:10px; letter-spacing:.07em; text-transform:uppercase; position:sticky; top:0; cursor:pointer; user-select:none; white-space:nowrap; font-family:var(--mono); border-bottom:1px solid var(--border); }
+table.dt th:hover { color:var(--text); }
+table.dt th.sort-asc::after  { content:" ↑"; color:var(--accent); }
+table.dt th.sort-desc::after { content:" ↓"; color:var(--accent); }
+table.dt td { padding:5px 10px; border-bottom:1px solid var(--border); white-space:nowrap; font-family:var(--mono); }
+table.dt tr:hover td { background:var(--bg3); }
+
+/* ── Direction / conviction ── */
+.dir-long  { color:var(--green); font-weight:700; }
+.dir-short { color:var(--red);   font-weight:700; }
+.dir-neut  { color:var(--muted); }
+.conv-high   { color:var(--red); }
+.conv-medium { color:var(--yellow); }
+.conv-low    { color:var(--muted); }
+
+/* ── Bar sparklines ── */
+.pct-bar { display:inline-block; width:60px; height:6px; background:var(--bg3); border-radius:2px; vertical-align:middle; overflow:hidden; }
+.pct-bar-fill { height:100%; border-radius:2px; }
+
+/* ── Sort toolbar ── */
+.sort-bar { display:flex; align-items:center; gap:8px; margin-bottom:12px; flex-wrap:wrap; }
+.sort-bar label { font-size:10px; color:var(--muted); font-family:var(--mono); text-transform:uppercase; letter-spacing:.08em; }
+.sort-btn { padding:4px 10px; background:var(--bg3); border:1px solid var(--border2); color:var(--text); border-radius:3px; font-size:11px; font-family:var(--mono); cursor:pointer; transition:all .12s; }
+.sort-btn:hover, .sort-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.filter-input { padding:4px 10px; background:var(--bg3); border:1px solid var(--border2); color:var(--text); border-radius:3px; font-size:11px; font-family:var(--mono); outline:none; width:160px; }
+.filter-input:focus { border-color:var(--accent); }
+
+/* ── Chart containers ── */
+.chart-wrap { position:relative; }
+.chart-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(380px,1fr)); gap:14px; }
+.chart-card { background:var(--bg2); border:1px solid var(--border); border-radius:6px; padding:14px; }
+.chart-card-title { font-family:var(--mono); font-size:10px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; color:var(--text); margin-bottom:4px; display:flex; align-items:center; justify-content:space-between; }
+.chart-card-meta { font-size:10px; color:var(--muted); margin-bottom:10px; font-family:var(--mono); }
+
+/* ── Stat boxes ── */
+.stat-row { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px,1fr)); gap:8px; margin-bottom:14px; }
+.stat-box { background:var(--bg3); border:1px solid var(--border); border-radius:5px; padding:10px 12px; }
+.stat-box .sv { font-family:var(--mono); font-size:1.15rem; font-weight:600; color:#fff; }
+.stat-box .sl { font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; margin-top:2px; }
+
+/* ── Analog resonance pill ── */
+.resonance-pill { display:inline-flex; align-items:center; gap:5px; background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.4); border-radius:3px; padding:2px 8px; font-family:var(--mono); font-size:10px; color:var(--accent); }
+
+/* ── Loading overlay ── */
+#loading-overlay { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:999; flex-direction:column; gap:12px; }
+#loading-overlay .spinner { width:32px; height:32px; border:2px solid var(--border); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
+#loading-overlay .msg { font-family:var(--mono); font-size:12px; color:var(--muted); }
+@keyframes spin { to { transform:rotate(360deg); } }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width:5px; height:5px; }
+::-webkit-scrollbar-track { background:var(--bg1); }
+::-webkit-scrollbar-thumb { background:var(--border2); border-radius:2px; }
+::-webkit-scrollbar-thumb:hover { background:var(--muted); }
+
+
+.regime-grid {
+  display:grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap:10px;
+}
+
+.regime-item {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+
+  padding:8px 10px;
+
+  background:rgba(255,255,255,0.015);
+  border:1px solid var(--border);
+  border-radius:6px;
+
+  min-height:42px;
+
+  transition:all .15s ease;
+}
+
+.regime-item:hover {
+  border-color:var(--border2);
+  background:rgba(255,255,255,0.025);
+}
+
+.regime-item .k {
+  font-size:10px;
+  color:var(--muted);
+  font-family:var(--mono);
+  text-transform:uppercase;
+  letter-spacing:.08em;
+
+  white-space:nowrap;
+}
+
+.regime-item .v {
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+}
+</style>
+</head>
+
+
+<body>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="msg" id="load-msg">Loading engine data…</div>
+</div>
+
+<div class="shell" id="app" style="display:none">
+
+<!-- ── SIDEBAR ── -->
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <div class="title">VIX Engine</div>
+    <div class="sub" id="sb-date">—</div>
+  </div>
+  <div class="nav-section">Navigation</div>
+  <div class="nav-item active" onclick="nav('regime',this)">    <span class="ico">◈</span> Regime State</div>
+  <div class="nav-item" onclick="nav('curve',this)">            <span class="ico">⌇</span> Curve Chain</div>
+  <div class="nav-item" onclick="nav('structures',this)">       <span class="ico">⊞</span> Structures</div>
+  <div class="nav-item" onclick="nav('seasonality',this)">      <span class="ico">⟳</span> Seasonality</div>
+  <div class="nav-item" onclick="nav('signals',this)">          <span class="ico">◎</span> Trade Signals</div>
+  <div class="nav-item" onclick="nav('analogs',this)">          <span class="ico">⌘</span> Analogs</div>
+  <div class="nav-item" onclick="nav('expectancy',this)">       <span class="ico">∑</span> Expectancy</div>
+  <button id="reload-btn" onclick="reloadData()">⟳ Refresh Data</button>
+  <div class="sidebar-footer">
+    <div id="sb-loaded">—</div>
+    <div id="sb-range" style="margin-top:3px">—</div>
+  </div>
+</aside>
+
+<!-- ── MAIN ── -->
+<main class="main">
+
+<!-- ═══ REGIME ═══ -->
+<section class="section active" id="sec-regime">
+  <div class="section-header">
+    <div class="section-title">Regime State</div>
+    <div id="combined-badge"></div>
+  </div>
+  <div class="stat-row" id="regime-stats"></div>
+  <div class="grid" style="margin-bottom:14px">
+    <div class="card"><div class="card-title">Regime Signals</div><div id="regime-signals"></div></div>
+    <!-- <div class="card"><div class="card-title">Curve Signals</div><div id="curve-signals"></div></div> -->
+  </div>
+  <div class="grid g2">
+    <div class="card"><div class="card-title">Curve Regime History (252d)</div><div class="chart-wrap" style="height:180px"><canvas id="chart-regime-timeline"></canvas></div></div>
+    <div class="card"><div class="card-title">VIX Level (G1) + SPX</div><div class="chart-wrap" style="height:180px"><canvas id="chart-vix-spx"></canvas></div></div>
+  </div>
+</section>
+
+<!-- ═══ CURVE ═══ -->
+<section class="section" id="sec-curve">
+  <div class="section-header"><div class="section-title">VIX Futures Curve</div></div>
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card accent-border">
+      <div class="card-title">Current Chain</div>
+      <div class="chart-wrap" style="height:260px"><canvas id="chart-curve-now"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Chain Table</div>
+      <div class="tbl-wrap"><table class="dt" id="chain-table"><thead><tr><th>Generic</th><th>Settle</th><th>DTE</th><th>Ticker</th><th>Sprd</th></tr></thead><tbody></tbody></table></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">G1–G5 History (252d)</div>
+    <div class="chart-wrap" style="height:240px"><canvas id="chart-curve-hist"></canvas></div>
+  </div>
+</section>
+
+<!-- ═══ STRUCTURES ═══ -->
+<section class="section" id="sec-structures">
+  <div class="section-header"><div class="section-title">Structure Scanner</div></div>
+  <div class="sort-bar">
+    <span class="sort-bar label">Sort by</span>
+    <button class="sort-btn active" onclick="sortStructures('pct_3y','desc')">Pct 3y ↓</button>
+    <button class="sort-btn" onclick="sortStructures('pct_3y','asc')">Pct 3y ↑</button>
+    <button class="sort-btn" onclick="sortStructures('pct_seasonal_month','desc')">Seasonal Bias</button>
+    <button class="sort-btn" onclick="sortStructures('zscore_3y','desc')">Z-Score</button>
+    <button class="sort-btn" onclick="sortStructures('roc_1d','asc')">ROC 1d</button>
+    <button class="sort-btn" onclick="sortStructures('zscore_3y','asc')">Cheapest</button>
+    <input class="filter-input" type="text" id="struct-filter" placeholder="Filter name…" oninput="renderStructureTable()">
+  </div>
+  <div class="tbl-wrap" style="max-height:none">
+    <table class="dt" id="struct-table">
+      <thead><tr>
+        <th onclick="sortStructures('name','asc')">Structure</th>
+        <th onclick="sortStructures('value','desc')">Value</th>
+        <th onclick="sortStructures('pct_1y','desc')">Pct 1y</th>
+        <th onclick="sortStructures('pct_3y','desc')">Pct 3y</th>
+        <th onclick="sortStructures('pct_5y','desc')">Pct 5y</th>
+        <th onclick="sortStructures('zscore_3y','desc')">Z 3y</th>
+        <th onclick="sortStructures('roc_1d','desc')">ROC 1d</th>
+        <th onclick="sortStructures('roc_5d','desc')">ROC 5d</th>
+        <th onclick="sortStructures('pct_seasonal_month','desc')">Seas. Month</th>
+        <th onclick="sortStructures('pct_dte_bucket','desc')">DTE Pct</th>
+        <th onclick="sortStructures('pct_seasonal_joint','desc')">Joint</th>
+        <th>Richness</th>
+        <th>3y Bar</th>
+      </tr></thead>
+      <tbody id="struct-tbody"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ═══ SEASONALITY ═══ -->
+<section class="section" id="sec-seasonality">
+  <div class="section-header"><div class="section-title">Seasonality Charts</div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="sort-bar label">View</span>
+      <button class="sort-btn active" id="seas-tab-contract" onclick="seasTab('contract')">Contracts</button>
+      <button class="sort-btn" id="seas-tab-structure" onclick="seasTab('structure')">Structures</button>
+    </div>
+  </div>
+  <div class="sort-bar">
+    <span class="sort-bar label">Sort by</span>
+    <button class="sort-btn active" id="seas-sort-default" onclick="seasSort('default')">Default</button>
+    <button class="sort-btn" id="seas-sort-pct" onclick="seasSort('pct')">Pct 3y</button>
+    <button class="sort-btn" id="seas-sort-seas" onclick="seasSort('seas')">Seasonal Bias</button>
+    <input class="filter-input" type="text" id="seas-filter" placeholder="Filter…" oninput="renderSeasonality()">
+  </div>
+  <div id="seasonality-grid" class="chart-grid"></div>
+</section>
+
+<!-- ═══ SIGNALS ═══ -->
+<section class="section" id="sec-signals">
+  <div class="section-header"><div class="section-title">Trade Signals</div></div>
+  <div class="sort-bar">
+    <span class="sort-bar label">Sort by</span>
+    <button class="sort-btn active" onclick="sortSignals('composite_signal','desc')">Composite ↓</button>
+    <button class="sort-btn" onclick="sortSignals('hit_ratio','desc')">Hit Ratio</button>
+    <button class="sort-btn" onclick="sortSignals('expected_move','desc')">Exp. Move ↓</button>
+    <button class="sort-btn" onclick="sortSignals('pct_3y','desc')">Richest</button>
+    <button class="sort-btn" onclick="sortSignals('pct_3y','asc')">Cheapest</button>
+    <button class="sort-btn" onclick="filterSignals('LONG')">LONG only</button>
+    <button class="sort-btn" onclick="filterSignals('SHORT')">SHORT only</button>
+    <button class="sort-btn" onclick="filterSignals('ALL')">All</button>
+  </div>
+  <div class="tbl-wrap">
+    <table class="dt" id="signals-table">
+      <thead><tr>
+        <th>#</th><th>Structure</th><th>Direction</th><th>Conviction</th>
+        <th>Window</th><th>Exp. Move</th><th>Hit %</th><th>P25/P75</th>
+        <th>Regime ✓</th><th>Pct 3y</th><th>Z 3y</th><th>Bucket</th><th>Score</th>
+      </tr></thead>
+      <tbody id="signals-tbody"></tbody>
+    </table>
+  </div>
+  <div style="margin-top:16px" class="card">
+    <div class="card-title">Analog-Weighted Expectancy</div>
+    <div class="tbl-wrap">
+      <table class="dt" id="analog-exp-table">
+        <thead><tr><th>Metric</th><th>Window</th><th>Wtd Mean</th><th>Hit%</th><th>Direction</th></tr></thead>
+        <tbody id="analog-exp-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ═══ ANALOGS ═══ -->
+<section class="section" id="sec-analogs">
+  <div class="section-header"><div class="section-title">Historical Analogs</div><div id="resonance-badge"></div></div>
+  <div class="grid g12" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-title">Top Analogs</div>
+      <div class="tbl-wrap">
+        <table class="dt" id="analogs-table">
+          <thead><tr><th>#</th><th>Date</th><th>Score</th><th>Curve</th><th>SPX</th><th>VIX</th><th>SPX5d</th><th>Sprd5d</th><th>Fly5d</th><th>SPX21d</th></tr></thead>
+          <tbody id="analogs-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Feature Group Contributions</div>
+      <div class="chart-wrap" style="height:260px"><canvas id="chart-contrib"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Forward Expectancy from Analogs (5d / 10d / 21d)</div>
+    <div class="chart-wrap" style="height:220px"><canvas id="chart-analog-fwd"></canvas></div>
+  </div>
+</section>
+
+<!-- ═══ EXPECTANCY ═══ -->
+<section class="section" id="sec-expectancy">
+  <div class="section-header"><div class="section-title">Conditional Expectancy Detail</div></div>
+  <div class="sort-bar">
+    <label class="sort-bar label">Structure</label>
+    <select id="exp-struct-select" class="filter-input" onchange="renderExpDetail()" style="width:220px"></select>
+    <label class="sort-bar label">Window</label>
+    <button class="sort-btn active" id="exp-w5"  onclick="setExpWindow(5)">5d</button>
+    <button class="sort-btn"        id="exp-w10" onclick="setExpWindow(10)">10d</button>
+    <button class="sort-btn"        id="exp-w21" onclick="setExpWindow(21)">21d</button>
+  </div>
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-title">Condition Layers</div>
+      <div class="tbl-wrap">
+        <table class="dt" id="exp-table">
+          <thead><tr><th>Condition</th><th>Value</th><th>N</th><th>Mean</th><th>Hit%</th><th>P25</th><th>P75</th><th>Conf</th><th>Spec</th></tr></thead>
+          <tbody id="exp-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Mean Move Distribution by Condition</div>
+      <div class="chart-wrap" style="height:280px"><canvas id="chart-exp-bar"></canvas></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">Structure History + Percentile Band</div>
+    <div class="chart-wrap" style="height:220px"><canvas id="chart-struct-hist"></canvas></div>
+  </div>
+</section>
+
+</main>
+</div><!-- /shell -->
+
+<script>
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let D = null;  // full data payload
+let structSort  = {col:'pct_3y', dir:'desc'};
+let signalSort  = {col:'composite_signal', dir:'desc'};
+let signalFilter = 'ALL';
+let seasMode     = 'contract';
+let seasSortMode = 'default';
+let expWindow    = 5;
+let charts       = {};
+
+// ═══════════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════════
+async function init() {
+  await pollData();
+}
+
+async function pollData() {
+  const overlay = document.getElementById('loading-overlay');
+  const msg     = document.getElementById('load-msg');
+  overlay.style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+
+  let ready = false;
+  for (let attempt = 0; attempt < 180; attempt++) {
+    const st = await fetch('/api/status').then(r=>r.json()).catch(()=>null);
+    if (!st) { await sleep(1000); continue; }
+    if (st.error) { msg.textContent = `Error: ${st.error}`; return; }
+    if (st.loading) { msg.textContent = `Loading engine… (${attempt+1}s)`; await sleep(1000); continue; }
+    if (st.ready) { ready = true; break; }
+    await sleep(1000);
+  }
+  if (!ready) { msg.textContent = 'Engine did not become ready — check server logs.'; return; }
+
+  const res = await fetch('/api/data');
+  if (!res.ok) { msg.textContent = 'Failed to fetch data'; return; }
+  D = await res.json();
+
+  // Update sidebar meta
+  document.getElementById('sb-date').textContent    = D.meta.report_date;
+  document.getElementById('sb-loaded').textContent  = `Loaded ${D.meta.loaded_at.slice(11,19)}`;
+  document.getElementById('sb-range').textContent   = D.meta.date_range.join(' → ');
+
+  overlay.style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+
+  renderAll();
+}
+
+async function reloadData() {
+  await fetch('/api/refresh', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  await sleep(500);
+  await pollData();
+}
+
+function renderAll() {
+  renderRegime();
+  renderCurve();
+  renderStructureTable();
+  renderSeasonality();
+  renderSignals();
+  renderAnalogs();
+  renderExpectancy();
+}
+
+// ═══════════════════════════════════════════════════════
+// NAVIGATION
+// ═══════════════════════════════════════════════════════
+function nav(id, el) {
+  document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
+  const sec = document.getElementById(`sec-${id}`);
+  if (sec) sec.classList.add('active');
+  if (el) el.classList.add('active');
+}
+
+// ═══════════════════════════════════════════════════════
+// REGIME
+// ═══════════════════════════════════════════════════════
+function regimeColour(label) {
+  const m = {steep_contango:'#10b981',mild_contango:'#34d399',flat:'#f59e0b',
+    mild_backwardation:'#fb923c',steep_backwardation:'#ef4444',
+    convex:'#60a5fa',distorted_belly:'#a78bfa',unknown:'#4a6080',
+    strong_bull:'#059669',bull:'#10b981',neutral:'#f59e0b',
+    bear:'#f87171',strong_bear:'#ef4444',crisis:'#7f1d1d',
+    low_vol:'#6ee7b7',normal_vol:'#10b981',elevated_vol:'#f59e0b',
+    high_vol:'#f87171',spike:'#ef4444'};
+  return m[label] || '#4a6080';
+}
+
+function badge(label, small=false) {
+  const c = regimeColour(label);
+  const sz = small ? 'font-size:10px;padding:2px 7px' : '';
+  return `<span class="badge" style="background:${c}20;color:${c};border:1px solid ${c}50;${sz}">${label||'—'}</span>`;
+}
+
+function renderRegime() {
+  const r = D.regime;
+  document.getElementById('combined-badge').innerHTML = badge(r.combined_regime);
+
+  // Stat boxes
+  const sb = document.getElementById('regime-stats');
+  const g1Name = r.G1_contract || 'G1';
+  const spot = r.vix_spot || {};
+  const spotValue = spot.value == null ? '—' : fmt(spot.value, 2);
+  const spotLabel = spot.value == null ? 'VIX Spot' : 'VIX Spot 15m';
+  const items = [
+    {l:spotLabel,    v: spotValue,             c:'var(--cyan)'},
+    {l:'G1 Contract',v: g1Name,                c:''},
+    {l:`${g1Name} Fut`, v: fmt(r.vix_level,2), c:''},
+    {l:`${g1Name} DTE`, v: r.G1_dte == null ? '—' : `${r.G1_dte}d`, c:''},
+    {l:'Front Sprd', v: fmt(r.front_spread,0,true), c: r.front_spread>0?'var(--green)':'var(--red)'},
+    {l:'Front Fly',  v: fmt(r.front_fly,0  ,true),    c: r.front_fly>0?'var(--green)':'var(--red)'},
+    {l:'SPX 21d',    v: pct(r.spx_trend_21d),   c: r.spx_trend_21d>0?'var(--green)':'var(--red)'},
+    {l:'SPX DD',     v: pct(r.spx_drawdown),     c:'var(--red)'},
+    {l:'Curve Streak',v:`${r.curve_streak_days}d`, c:''},
+    {l:'SPX Streak', v:`${r.spx_streak_days}d`, c:''},
+  ];
+  sb.innerHTML = items.map(i=>`<div class="stat-box"><div class="sv" style="color:${i.c||'#fff'}">${i.v}</div><div class="sl">${i.l}</div></div>`).join('');
+
+  // Regime signals
+  const rs = document.getElementById('regime-signals');
+  rs.innerHTML = `
+  <div class="regime-grid">
+    ${
+      [
+        {k:'Curve Regime',   v: badge(r.curve_regime,true)},
+        {k:'SPX Regime',     v: badge(r.spx_regime,true)},
+        {k:'Vol Regime',     v: badge(r.vol_regime,true)},
+        {k:'Curve Smooth',   v: badge(r.curve_smooth,true)},
+        {k:'SPX Smooth',     v: badge(r.spx_smooth,true)},
+        //{k:'DTE Bucket',     v: `<span style="font-family:var(--mono);font-size:11px">${r.G1_dte_bucket||'—'}</span>`},
+      ]
+      .map(i => `
+        <div class="regime-item">
+          <span class="k">${i.k}</span>
+          <span class="v">${i.v}</span>
+        </div>
+      `)
+      .join('')
+    }
+  </div>
+`;
+
+  // Curve signals
+  // const cs = document.getElementById('curve-signals');
+  // cs.innerHTML = [
+  //   {k:'Front Spread (G2-G1)',    v: fmt(r.front_spread,2,true)},
+  //   {k:'Front Fly (G1-2G2+G3)',   v: fmt(r.front_fly,2  ,true)},
+  //   {k:'Slope Long (Gn-G1)',      v: fmt(r.slope_long,2,true)},
+  //   {k:'SPX Drawdown',            v: pct(r.spx_drawdown)},
+  //   {k:'SPX Trend 21d',           v: pct(r.spx_trend_21d)},
+  // ].map(i=>`<div class="regime-kv"><span class="k">${i.k}</span><span class="v" style="font-family:var(--mono)">${i.v||'—'}</span></div>`).join('');
+
+  // Regime timeline chart
+  const tl = D.regime_timeline;
+  const regimeLabels = [...new Set(tl.map(r=>r.curve_regime))];
+  const regimeEnc = tl.map(r=>regimeLabels.indexOf(r.curve_regime));
+  mkChart('chart-regime-timeline', {
+    type:'line',
+    data:{ labels: tl.map(r=>r.date.slice(5)),
+      datasets:[
+        {label:'Curve Regime',data:regimeEnc,borderColor:'#3b82f6',borderWidth:1.5,
+         fill:true,backgroundColor:'rgba(59,130,246,.1)',pointRadius:0,tension:.3,stepped:true},
+        {label:'Front Spread',data:tl.map(r=>r.front_spread),borderColor:'#10b981',
+         borderWidth:1,pointRadius:0,tension:.4,yAxisID:'y2'},
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false}},
+      scales:{x:{ticks:{maxTicksLimit:8,font:{size:9}},grid:{color:'#1e2d45'}},
+              y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
+              y2:{position:'right',ticks:{font:{size:9}},grid:{display:false}}}}
+  });
+
+  // VIX + SPX chart
+  const sh = D.spx_history;
+  const vh = D.curve_history;
+  mkChart('chart-vix-spx', {
+    type:'line',
+    data:{ labels: sh.map(r=>r.date.slice(5)),
+      datasets:[
+        {label:'G1 (VIX)',data: vh.map(r=>r.G1),borderColor:'#f59e0b',borderWidth:1.5,pointRadius:0,tension:.3},
+        {label:'SPX (rhs)',data: sh.map(r=>r.close),borderColor:'#3b82f6',borderWidth:1,
+         pointRadius:0,tension:.3,yAxisID:'y2'},
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{font:{size:9}}}},
+      scales:{x:{ticks:{maxTicksLimit:8,font:{size:9}},grid:{color:'#1e2d45'}},
+              y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
+              y2:{position:'right',ticks:{font:{size:9}},grid:{display:false}}}}
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// CURVE
+// ═══════════════════════════════════════════════════════
+function renderCurve() {
+  const ch = D.chain;
+  // Current curve bar/line chart
+  mkChart('chart-curve-now', {
+    type:'line',
+    data:{ labels: ch.map(c=>c.generic),
+      datasets:[{
+        label:'Settle', data: ch.map(c=>c.settle),
+        borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.1)',
+        borderWidth:2, pointRadius:5, pointBackgroundColor:'#3b82f6',
+        fill:true, tension:.3
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(3)}`}}},
+      scales:{x:{ticks:{font:{size:10}},grid:{color:'#1e2d45'}},
+              y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
+  });
+
+  // Chain table
+  const tbody = document.querySelector('#chain-table tbody');
+  const rows = ch.map((c,i) => {
+    const sprd = i > 0 ? (c.settle - ch[i-1].settle).toFixed(3) : '—';
+    const sc   = i > 0 ? (c.settle - ch[i-1].settle > 0 ? 'var(--green)' : 'var(--red)') : '';
+    return `<tr><td style="color:#fff;font-weight:600">${c.generic}</td>
+      <td style="color:#fff">${c.settle?.toFixed(3)}</td>
+      <td>${c.dte}d</td><td style="color:var(--muted)">${c.ticker}</td>
+      <td style="color:${sc}">${sprd}</td></tr>`;
+  });
+  tbody.innerHTML = rows.join('');
+
+  // History chart
+  const hist = D.curve_history;
+  const gens = ['G1','G2','G3','G4','G5'];
+  const gcols = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6'];
+  mkChart('chart-curve-hist', {
+    type:'line',
+    data:{ labels: hist.map(r=>r.date.slice(5)),
+      datasets: gens.map((g,i)=>({
+        label:g, data:hist.map(r=>r[g]||null),
+        borderColor:gcols[i], borderWidth:1.5, pointRadius:0, tension:.3
+      }))
+    },
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{font:{size:9},boxWidth:12}}},
+      scales:{x:{ticks:{maxTicksLimit:10,font:{size:9}},grid:{color:'#1e2d45'}},
+              y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// STRUCTURES
+// ═══════════════════════════════════════════════════════
+function sortStructures(col, dir) {
+  structSort = {col, dir};
+  document.querySelectorAll('#sec-structures .sort-btn').forEach(b=>b.classList.remove('active'));
+  event.currentTarget.classList.add('active');
+  renderStructureTable();
+}
+
+function renderStructureTable() {
+  let data = [...D.structures];
+  const filter = document.getElementById('struct-filter').value.toLowerCase();
+  if (filter) data = data.filter(s=>(s.name||'').toLowerCase().includes(filter));
+  data.sort((a,b)=>{
+    const va = a[structSort.col]??-9999, vb = b[structSort.col]??-9999;
+    return structSort.dir==='desc' ? vb-va : va-vb;
+  });
+  const tbody = document.getElementById('struct-tbody');
+  tbody.innerHTML = data.map(s=>{
+    const rc = richnessColour(s.richness);
+    const pct3  = s.pct_3y??0;
+    const barW  = Math.round(pct3);
+    const barC  = pct3>=80?'#ef4444': pct3<=20?'#3b82f6':'#10b981';
+    const flag  = (pct3>=90||pct3<=10) ? ' <span style="color:#f59e0b">◄</span>' : '';
+    return `<tr>
+      <td style="color:#fff;font-weight:500">${s.name}</td>
+      <td>${fmt(s.value,3,true)}</td>
+      <td>${fmt(s.pct_1y,1)}</td>
+      <td>${fmt(s.pct_3y,1)}${flag}</td>
+      <td>${fmt(s.pct_5y,1)}</td>
+      <td style="color:${(s.zscore_3y||0)>0?'var(--green)':'var(--red)'}">${fmt(s.zscore_3y,2,true)}</td>
+      <td style="color:${(s.roc_1d||0)>0?'var(--green)':'var(--red)'}">${fmt(s.roc_1d,3,true)}</td>
+      <td style="color:${(s.roc_5d||0)>0?'var(--green)':'var(--red)'}">${fmt(s.roc_5d,3,true)}</td>
+      <td>${fmt(s.pct_seasonal_month,1)}</td>
+      <td>${fmt(s.pct_dte_bucket,1)}</td>
+      <td>${fmt(s.pct_seasonal_joint,1)}</td>
+      <td><span style="background:${rc}20;color:${rc};border:1px solid ${rc}50;border-radius:3px;padding:1px 6px;font-size:10px;font-family:var(--mono)">${s.richness||'—'}</span></td>
+      <td><div class="pct-bar"><div class="pct-bar-fill" style="width:${barW}%;background:${barC}"></div></div></td>
+    </tr>`;
+  }).join('');
+}
+
+function richnessColour(r) {
+  return {very_rich:'#ef4444',rich:'#fb923c',neutral:'#6b7280',cheap:'#3b82f6',very_cheap:'#2563eb'}[r]||'#4a6080';
+}
+
+// ═══════════════════════════════════════════════════════
+// SEASONALITY
+// ═══════════════════════════════════════════════════════
+const YEAR_COLOURS = ['#3b82f6','#10b981','#f59e0b','#8b5cf6','#06b6d4','#f43f5e'];
+const DIM_ALPHA    = 0.28;
+
+function seasTab(mode) {
+  seasMode = mode;
+  document.getElementById('seas-tab-contract').classList.toggle('active', mode==='contract');
+  document.getElementById('seas-tab-structure').classList.toggle('active', mode==='structure');
+  renderSeasonality();
+}
+
+function seasSort(mode) {
+  seasSortMode = mode;
+  document.querySelectorAll('[id^="seas-sort-"]').forEach(b=>b.classList.remove('active'));
+  document.getElementById(`seas-sort-${mode}`).classList.add('active');
+  renderSeasonality();
+}
+
+function renderSeasonality() {
+  const container  = document.getElementById('seasonality-grid');
+  // Destroy any existing charts in seasonality grid before clearing innerHTML
+  container.querySelectorAll('canvas').forEach(canvas => {
+    if (charts[canvas.id]) {
+      try { charts[canvas.id].destroy(); } catch(e) {}
+      delete charts[canvas.id];
+    }
+  });
+  const filterTxt  = document.getElementById('seas-filter').value.toLowerCase();
+  const resonant   = D.meta.most_resonant_year;
+
+  // Get sorting lookup for structures
+  const structLookup = {};
+  D.structures.forEach(s=>{ structLookup[s.name] = s; });
+
+  if (seasMode === 'contract') {
+    let entries = Object.entries(D.contract_seasonal);
+    if (filterTxt) entries = entries.filter(([k])=>k.toLowerCase().includes(filterTxt));
+    // Sort by month
+    entries.sort((a,b)=>a[1].month - b[1].month);
+    container.innerHTML = entries.map(([letter, cs]) => buildSeasonChart('contract', letter, cs, resonant, structLookup)).join('');
+  } else {
+    let entries = Object.entries(D.struct_seasonal);
+    if (filterTxt) entries = entries.filter(([k])=>k.toLowerCase().includes(filterTxt));
+
+    // Sort
+    if (seasSortMode === 'pct') {
+      entries.sort((a,b)=>((structLookup[b[0]]?.pct_3y??-1)-(structLookup[a[0]]?.pct_3y??-1)));
+    } else if (seasSortMode === 'seas') {
+      entries.sort((a,b)=>((structLookup[b[0]]?.pct_seasonal_month??-1)-(structLookup[a[0]]?.pct_seasonal_month??-1)));
+    }
+
+    container.innerHTML = entries.map(([sname, ss]) => buildSeasonChart('structure', sname, ss, resonant, structLookup)).join('');
+  }
+
+  // Attach Chart.js to each canvas
+  container.querySelectorAll('canvas').forEach(canvas => {
+    const chartData = JSON.parse(canvas.getAttribute('data-chart'));
+    mkChart(canvas.id, chartData);
+  });
+}
+
+function buildSeasonChart(mode, key, seasonData, resonantYear, structLookup) {
+  const cid = `seas-chart-${mode}-${key.replace(/[^a-z0-9]/gi,'_')}`;
+  const years    = Object.keys(seasonData.years).sort((a,b)=>b-a);
+  const currYear = seasonData.current_year;
+  const mostRes  = seasonData.most_resonant_year || resonantYear;
+
+  // Meta badges
+  let metaHtml = '';
+  if (mode === 'structure' && structLookup[key]) {
+    const s = structLookup[key];
+    const rc = richnessColour(s.richness);
+    const pct3 = s.pct_3y?.toFixed(1) ?? '—';
+    const seas  = s.pct_seasonal_month?.toFixed(1) ?? '—';
+    metaHtml = `
+      <span style="background:${rc}20;color:${rc};border:1px solid ${rc}50;border-radius:3px;padding:1px 5px;font-size:9px;font-family:var(--mono)">${s.richness}</span>
+      <span style="color:var(--muted);font-size:9px;margin-left:6px">3y: ${pct3} | seas: ${seas}</span>`;
+  }
+
+  // Build datasets
+  const datasets = [];
+  years.forEach((yr, yi) => {
+    const ydata = seasonData.years[yr];
+    const isCurr = yr === currYear;
+    const isRes  = yr === mostRes && !isCurr;
+    const col    = YEAR_COLOURS[yi % YEAR_COLOURS.length];
+    const alpha  = isCurr ? 1 : isRes ? 0.75 : DIM_ALPHA;
+    const bw     = isCurr ? 2.5 : isRes ? 1.8 : 1;
+
+    const points = ydata.dte.map((d,i)=>({x:d, y: mode==='contract'? ydata.settle[i] : ydata.value[i]}));
+    points.sort((a,b)=>a.x-b.x);
+
+    datasets.push({
+      label: yr + (isCurr ? ' ← current' : isRes ? ' ← resonant' : ''),
+      data:  points.map(p=>p.y),
+      borderColor: isCurr ? '#3b82f6' : isRes ? '#f59e0b' : `${col}`,
+      borderWidth: bw,
+      borderDash:  isCurr ? [] : isRes ? [4,3] : [],
+      opacity:     alpha,
+      pointRadius: isCurr ? 2 : 0,
+      tension:     0.3,
+      fill:        false,
+      globalAlpha: alpha,
+    });
+  });
+
+  // x-axis: use DTE of current year (or union)
+  const dteLabels = seasonData.years[currYear]?.dte || seasonData.years[years[0]]?.dte || [];
+  const sortedDte = [...dteLabels].sort((a,b)=>a-b);
+
+  // Remap datasets to align on shared DTE labels
+  // (simplified: just use index order since all series are sorted by DTE)
+  const remapped = datasets.map((ds, di) => {
+    const yr    = years[di];
+    const ydata = seasonData.years[yr];
+    if (!ydata) return ds;
+    const pts = ydata.dte.map((d,i)=>({d, v: mode==='contract'? ydata.settle[i] : ydata.value[i]}));
+    pts.sort((a,b)=>a.d-b.d);
+    return {...ds, data: pts.map(p=>p.v), dteArr: pts.map(p=>p.d)};
+  });
+
+  const chartDte = (remapped[0]?.dteArr || sortedDte).map(d=>d+'d');
+
+  const chartConfig = {
+    type: 'line',
+    data: { labels: chartDte, datasets: remapped.map(ds=>({...ds, dteArr:undefined})) },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{ display:true, position:'bottom', labels:{font:{size:9},boxWidth:10,
+          filter: (item) => !item.text.includes('dim') }},
+        tooltip:{mode:'index',intersect:false}
+      },
+      scales:{
+        x:{ticks:{maxTicksLimit:8, font:{size:9}}, grid:{color:'#1e2d4540'},
+           title:{display:true, text:'DTE →', font:{size:9}, color:'#4a6080'}},
+        y:{ticks:{font:{size:9}}, grid:{color:'#1e2d4540'}}
+      }
+    }
+  };
+
+  return `<div class="chart-card">
+    <div class="chart-card-title">
+      <span>${key}</span>
+      <span style="color:var(--muted);font-size:9px">${years.length}y</span>
+    </div>
+    <div class="chart-card-meta">${metaHtml}</div>
+    <div class="chart-wrap" style="height:200px">
+      <canvas id="${cid}" data-chart='${JSON.stringify(chartConfig)}'></canvas>
+    </div>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════
+// SIGNALS
+// ═══════════════════════════════════════════════════════
+function sortSignals(col, dir) {
+  signalSort = {col, dir};
+  renderSignals();
+}
+function filterSignals(dir) {
+  signalFilter = dir;
+  renderSignals();
+}
+
+function renderSignals() {
+  let data = [...D.signals];
+  if (signalFilter !== 'ALL') data = data.filter(s=>s.direction===signalFilter);
+  data.sort((a,b)=>{
+    const va=a[signalSort.col]??-9999, vb=b[signalSort.col]??-9999;
+    return signalSort.dir==='desc'? vb-va : va-vb;
+  });
+  const tbody = document.getElementById('signals-tbody');
+  tbody.innerHTML = data.map(s=>{
+    const dc  = s.direction==='LONG'?'var(--green)': s.direction==='SHORT'?'var(--red)':'var(--muted)';
+    const cc  = s.conviction==='high'?'var(--red)': s.conviction==='medium'?'var(--yellow)':'var(--muted)';
+    const ra  = s.regime_aligned ? '<span style="color:var(--green)">✓</span>' : '<span style="color:var(--muted)">✗</span>';
+    const p2575 = `${fmt(s.p25,3)} / ${fmt(s.p75,3)}`;
+    const pct3  = s.pct_3y?.toFixed(1)??'—';
+    return `<tr>
+      <td style="color:var(--muted)">${s.signal_rank??'—'}</td>
+      <td style="color:#fff;font-weight:500">${s.name}</td>
+      <td style="color:${dc};font-weight:700">${s.direction}</td>
+      <td style="color:${cc}">${s.conviction}</td>
+      <td>${s.best_window}d</td>
+      <td style="color:${(s.expected_move||0)>0?'var(--green)':'var(--red)'}">${fmt(s.expected_move,3,true)}</td>
+      <td>${s.hit_ratio?Math.round(s.hit_ratio*100)+'%':'—'}</td>
+      <td style="font-size:10px;color:var(--muted)">${p2575}</td>
+      <td>${ra}</td>
+      <td>${pct3}</td>
+      <td style="color:${(s.zscore_3y||0)>0?'var(--green)':'var(--red)'}">${fmt(s.zscore_3y,2,true)}</td>
+      <td style="font-size:10px">${s.pct_bucket||'—'}</td>
+      <td style="color:var(--muted)">${s.composite_signal?.toFixed(4)??'—'}</td>
+    </tr>`;
+  }).join('');
+
+  // Analog expectancy table
+  const ae = D.analog_exp;
+  const aeTbody = document.getElementById('analog-exp-tbody');
+  aeTbody.innerHTML = ae.map(r=>{
+    const dc = r.dominant_dir==='positive'?'var(--green)':'var(--red)';
+    return `<tr>
+      <td style="color:#fff">${r.metric}</td>
+      <td>${r.window}d</td>
+      <td style="color:${(r.weighted_mean||0)>0?'var(--green)':'var(--red)'}">${fmt(r.weighted_mean,4,true)}</td>
+      <td>${r.hit_ratio?Math.round(r.hit_ratio*100)+'%':'—'}</td>
+      <td style="color:${dc}">${r.dominant_dir}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ═══════════════════════════════════════════════════════
+// ANALOGS
+// ═══════════════════════════════════════════════════════
+function renderAnalogs() {
+  document.getElementById('resonance-badge').innerHTML =
+    `<span class="resonance-pill">Most resonant year: ${D.meta.most_resonant_year||'—'}</span>`;
+
+  const tbody = document.getElementById('analogs-tbody');
+  tbody.innerHTML = D.analogs.map(a=>{
+    const crc = regimeColour(a.curve_regime);
+    const src = regimeColour(a.spx_regime);
+    const s5c  = (a.spx_5d_fwd_pct||0)>0?'var(--green)':'var(--red)';
+    const s21c = (a.spx_21d_fwd_pct||0)>0?'var(--green)':'var(--red)';
+    return `<tr>
+      <td style="color:var(--muted)">${a.rank}</td>
+      <td style="color:#fff;font-weight:500">${a.analog_date}</td>
+      <td style="color:var(--accent)">${a.composite_score?.toFixed(4)??'—'}</td>
+      <td><span style="color:${crc};font-size:10px">${a.curve_regime||'—'}</span></td>
+      <td><span style="color:${src};font-size:10px">${a.spx_regime||'—'}</span></td>
+      <td>${a.vix_level?.toFixed(2)??'—'}</td>
+      <td style="color:${s5c}">${a.spx_5d_fwd_pct!=null?a.spx_5d_fwd_pct.toFixed(2)+'%':'—'}</td>
+      <td style="color:${(a.spread_G1G2_5d_chg||0)>0?'var(--green)':'var(--red)'}">${fmt(a.spread_G1G2_5d_chg,3,true)}</td>
+      <td style="color:${(a.fly_G1G2G3_5d_chg||0)>0?'var(--green)':'var(--red)'}">${fmt(a.fly_G1G2G3_5d_chg,3,true)}</td>
+      <td style="color:${s21c}">${a.spx_21d_fwd_pct!=null?a.spx_21d_fwd_pct.toFixed(2)+'%':'—'}</td>
+    </tr>`;
+  }).join('');
+
+  // Feature contribution radar/bar
+  const fc = D.feat_contrib;
+  if (fc && fc.length > 0) {
+    const groups = ['curve_shape','spx_state','vol_level','structure_pct','calendar_dte'];
+    const topN   = fc.slice(0, 8);
+    mkChart('chart-contrib', {
+      type:'bar',
+      data:{
+        labels: groups,
+        datasets: topN.map((c,i)=>({
+          label: c.analog_date,
+          data:  groups.map(g=>c[g]??0),
+          backgroundColor: YEAR_COLOURS[i%YEAR_COLOURS.length]+'80',
+          borderColor:     YEAR_COLOURS[i%YEAR_COLOURS.length],
+          borderWidth:1,
+        }))
+      },
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{labels:{font:{size:9},boxWidth:10}}},
+        scales:{x:{stacked:false,ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
+                y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
+    });
+  }
+
+  // Forward expectancy bar chart
+  const ae = D.analog_exp;
+  if (ae && ae.length) {
+    const fwdKeys = ['spx_5d_fwd_pct','spread_G1G2_5d_chg','fly_G1G2G3_5d_chg',
+                     'spx_21d_fwd_pct','spread_G1G2_21d_chg','fly_G1G2G3_21d_chg'];
+    const subset = ae.filter(r=>fwdKeys.includes(r.metric));
+    mkChart('chart-analog-fwd', {
+      type:'bar',
+      data:{
+        labels: subset.map(r=>`${r.metric} (${r.window}d)`),
+        datasets:[
+          {label:'Wtd Mean',data:subset.map(r=>r.weighted_mean),
+           backgroundColor: subset.map(r=>(r.weighted_mean||0)>0?'rgba(16,185,129,.6)':'rgba(239,68,68,.6)'),
+           borderColor: subset.map(r=>(r.weighted_mean||0)>0?'#10b981':'#ef4444'), borderWidth:1},
+        ]
+      },
+      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+        plugins:{legend:{display:false}},
+        scales:{x:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
+                y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// EXPECTANCY DETAIL
+// ═══════════════════════════════════════════════════════
+function renderExpectancy() {
+  const sel = document.getElementById('exp-struct-select');
+  const structs = Object.keys(D.exp_detail).sort();
+  if (!sel.options.length) {
+    structs.forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent=s; sel.appendChild(o); });
+  }
+  renderExpDetail();
+}
+
+function setExpWindow(w) {
+  expWindow = w;
+  ['5','10','21'].forEach(x=>document.getElementById(`exp-w${x}`)?.classList.toggle('active', parseInt(x)===w));
+  renderExpDetail();
+}
+
+function renderExpDetail() {
+  const sname  = document.getElementById('exp-struct-select').value;
+  const detail = D.exp_detail[sname] || [];
+
+  const tbody = document.getElementById('exp-tbody');
+  tbody.innerHTML = detail.map(r=>{
+    const mc = (r.mean_move||0)>0?'var(--green)':'var(--red)';
+    const cc = r.confidence==='high'?'var(--green)': r.confidence==='medium'?'var(--yellow)':'var(--muted)';
+    return `<tr>
+      <td style="color:var(--muted);font-size:10px">${r.condition}</td>
+      <td style="font-size:10px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${r.condition_value}</td>
+      <td>${r.n_obs}</td>
+      <td style="color:${mc}">${fmt(r.mean_move,3,true)}</td>
+      <td>${r.hit_ratio?Math.round(r.hit_ratio*100)+'%':'—'}</td>
+      <td>${fmt(r.p25,3,true)}</td>
+      <td>${fmt(r.p75,3,true)}</td>
+      <td style="color:${cc}">${r.confidence}</td>
+      <td style="color:var(--muted)">${r.specificity}</td>
+    </tr>`;
+  }).join('');
+
+  // Bar chart of mean moves
+  mkChart('chart-exp-bar', {
+    type:'bar',
+    data:{
+      labels: detail.map(r=>`${r.condition}:${(r.condition_value||'').slice(0,18)}`),
+      datasets:[{
+        label:'Mean Move (5d)',
+        data: detail.map(r=>r.mean_move),
+        backgroundColor: detail.map(r=>(r.mean_move||0)>0?'rgba(16,185,129,.5)':'rgba(239,68,68,.5)'),
+        borderColor: detail.map(r=>(r.mean_move||0)>0?'#10b981':'#ef4444'),
+        borderWidth:1,
+      }]
+    },
+    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
+      plugins:{legend:{display:false}},
+      scales:{x:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
+              y:{ticks:{font:{size:8},maxTicksLimit:12},grid:{color:'#1e2d45'}}}}
+  });
+
+  // Structure history chart
+  const hist = D.struct_seasonal[sname];
+  if (hist) {
+    const currYear = hist.current_year;
+    const years    = Object.keys(hist.years).sort((a,b)=>b-a).slice(0,4);
+    const datasets = years.map((yr,i)=>{
+      const yd  = hist.years[yr];
+      const pts = yd.dte.map((d,j)=>({d,v:yd.value[j]})).sort((a,b)=>a.d-b.d);
+      const isCurr = yr===currYear;
+      return {
+        label: yr, data: pts.map(p=>p.v),
+        borderColor: isCurr ? '#3b82f6' : YEAR_COLOURS[i],
+        borderWidth: isCurr ? 2.5 : 1.2,
+        pointRadius: isCurr ? 2 : 0, tension:.3, fill:false
+      };
+    });
+    const dteLabels = (hist.years[currYear]?.dte||hist.years[years[0]]?.dte||[])
+      .slice().sort((a,b)=>a-b).map(d=>d+'d');
+    mkChart('chart-struct-hist', {
+      type:'line', data:{labels:dteLabels, datasets},
+      options:{responsive:true,maintainAspectRatio:false,
+        plugins:{legend:{labels:{font:{size:9},boxWidth:10}}},
+        scales:{x:{ticks:{maxTicksLimit:10,font:{size:9}},grid:{color:'#1e2d4540'},
+                   title:{display:true,text:'DTE →',font:{size:9},color:'#4a6080'}},
+                y:{ticks:{font:{size:9}},grid:{color:'#1e2d4540'}}}}
+    });
+  }
+}
+
+// ═══════════════════════════════════════════════════════
+// CHART HELPER
+// ═══════════════════════════════════════════════════════
+Chart.defaults.color = '#4a6080';
+Chart.defaults.borderColor = '#1e2d45';
+
+function mkChart(id, config) {
+  if (charts[id]) {
+    try { charts[id].destroy(); } catch(e) {}
+    delete charts[id];
+  }
+  const el = id instanceof HTMLElement ? id : document.getElementById(id);
+  if (!el) return;
+  try {
+    charts[id instanceof HTMLElement ? id.id : id] = new Chart(el, config);
+  } catch(e) {
+    console.warn('Chart error for', id, e.message);
+  }
+}
+// Chart.defaults.interaction = { 
+//   mode: 'index', 
+//   intersect: false 
+// };
+// ═══════════════════════════════════════════════════════
+// FORMAT HELPERS
+// ═══════════════════════════════════════════════════════
+function fmt(v, dec=2, signed=false) {
+  if (v==null || isNaN(v)) return '—';
+  const s = v.toFixed(dec);
+  return signed && v>0 ? '+'+s : s;
+}
+function pct(v) {
+  if (v==null) return '—';
+  return (v*100).toFixed(2)+'%';
+}
+function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+init();
+</script>
+</body>
+</html>
