@@ -13,15 +13,19 @@ Routes:
     /api/analog     → query analogs for arbitrary date
 """
 
-import sys, os, json, argparse, threading, time, io
-from contextlib import redirect_stdout
+import sys, os, json, argparse, threading, time
+import calendar
 from pathlib import Path
 from datetime import datetime
 import numpy as np
 import pandas as pd
 from flask import Flask, jsonify, render_template_string, request, send_from_directory
 
-sys.path.append(str(Path(__file__).parent / "vix_engine"))
+# ── Resolve the vix_engine directory relative to this file ──
+_HERE = Path(__file__).resolve().parent
+_ENGINE_DIR = _HERE / "vix_engine"
+if str(_ENGINE_DIR) not in sys.path:
+    sys.path.insert(0, str(_ENGINE_DIR))
 
 from phase1_data_engine       import run as run_p1
 from phase2_structure_engine  import run as run_p2
@@ -70,47 +74,171 @@ def _row(r, cols):
     return {c: _safe(r.get(c)) for c in cols}
 
 
-def _contract_code(ticker) -> str | None:
-    if ticker is None or (isinstance(ticker, float) and np.isnan(ticker)):
+MONTH_LETTERS = {
+    1: "F", 2: "G", 3: "H", 4: "J", 5: "K", 6: "M",
+    7: "N", 8: "Q", 9: "U", 10: "V", 11: "X", 12: "Z",
+}
+
+SEASONAL_STRUCTURES = {
+    "OUTRIGHT": {"label": "Outright", "weights": [1], "offsets": [0], "scale": 1.0},
+    "SPREAD":   {"label": "Spread",   "weights": [1, -1], "offsets": [0, 1], "scale": 100.0},
+    "FLY":      {"label": "Fly",      "weights": [1, -2, 1], "offsets": [0, 1, 2], "scale": 100.0},
+    "RATIO_12": {"label": "1:2",      "weights": [1, -3, 2], "offsets": [0, 1, 2], "scale": 100.0},
+    "RATIO_23": {"label": "2:3",      "weights": [2, -5, 3], "offsets": [0, 1, 2], "scale": 100.0},
+}
+
+
+def _contract_id_for(month: int, year: int) -> str:
+    return f"{MONTH_LETTERS[month]}{str(year)[-2:]}"
+
+
+def _add_months(month: int, year: int, offset: int) -> tuple[int, int]:
+    idx = (year * 12 + (month - 1)) + offset
+    return (idx % 12) + 1, idx // 12
+
+
+def _estimate_vix_maturity(month: int, year: int) -> pd.Timestamp:
+    first = pd.Timestamp(year=year, month=month, day=1)
+    third_fri = first + pd.Timedelta(days=(4 - first.dayofweek) % 7 + 14)
+    return third_fri - pd.Timedelta(days=30)
+
+
+def _percentile_rank(value, values) -> float | None:
+    vals = np.asarray([v for v in values if pd.notna(v)], dtype=float)
+    if value is None or pd.isna(value) or len(vals) == 0:
         return None
-    text = str(ticker).strip()
-    if text.upper().startswith("UX"):
-        text = text[2:]
-    return text.replace(" Index", "").strip() or None
+    return round(float(np.sum(vals <= float(value)) / len(vals) * 100), 1)
 
 
-def fetch_vix_spot() -> dict:
-    """Best-effort 15-minute delayed VIX spot quote from Yahoo Finance."""
-    quote = {"value": None, "source": "Yahoo Finance ^VIX", "delay": "15 min", "error": None}
-    try:
-        import yfinance as yf
+def _series_resemblance(cur_dte, cur_val, other_dte, other_val) -> float | None:
+    cur = pd.DataFrame({"dte": cur_dte, "value": cur_val}).dropna().sort_values("dte")
+    oth = pd.DataFrame({"dte": other_dte, "value": other_val}).dropna().sort_values("dte")
+    if len(cur) < 5 or len(oth) < 5:
+        return None
+    lo = max(float(cur["dte"].min()), float(oth["dte"].min()))
+    hi = min(float(cur["dte"].max()), float(oth["dte"].max()))
+    if hi <= lo:
+        return None
+    grid = np.linspace(lo, hi, 30)
+    cur_interp = np.interp(grid, cur["dte"], cur["value"])
+    oth_interp = np.interp(grid, oth["dte"], oth["value"])
+    cur_std = np.std(cur_interp)
+    oth_std = np.std(oth_interp)
+    if cur_std == 0 or oth_std == 0:
+        return None
+    corr = float(np.corrcoef((cur_interp - cur_interp.mean()) / cur_std,
+                             (oth_interp - oth_interp.mean()) / oth_std)[0, 1])
+    if np.isnan(corr):
+        return None
+    return round(max(0.0, min(100.0, (corr + 1.0) * 50.0)), 1)
 
-        hist = yf.Ticker("^VIX").history(period="1d", interval="1m")
-        if hist.empty:
-            quote["error"] = "No quote returned"
-            return quote
 
-        last = hist.dropna(subset=["Close"]).iloc[-1]
-        quote["value"] = round(float(last["Close"]), 2)
-        if getattr(last, "name", None) is not None:
-            quote["as_of"] = str(last.name)
-    except Exception as exc:
-        quote["error"] = str(exc)
-    return quote
+def build_absolute_month_seasonality(vix_raw: pd.DataFrame, tenure_df: pd.DataFrame) -> dict:
+    """Build seasonality from original monthly contracts, not generic chain data."""
+    px = vix_raw.pivot_table(index="date", columns="contract_id", values="settle", aggfunc="first").sort_index()
+    maturity_map = {
+        str(row["contract_id"]).strip(): pd.Timestamp(row["maturity_date"])
+        for _, row in tenure_df.iterrows()
+        if row.get("contract_id") and pd.notna(row.get("maturity_date"))
+    }
+    available = set(px.columns)
+    result = {}
+
+    for base_month in range(1, 13):
+        month_name = calendar.month_abbr[base_month]
+        years = sorted(vix_raw.loc[vix_raw["month"] == base_month, "year"].dropna().astype(int).unique())
+
+        for stype, spec in SEASONAL_STRUCTURES.items():
+            key = f"{month_name} {spec['label']}"
+            years_data = {}
+
+            for year in years:
+                leg_ids = []
+                leg_months = []
+                for offset in spec["offsets"]:
+                    m, y = _add_months(base_month, year, offset)
+                    cid = _contract_id_for(m, y)
+                    leg_ids.append(cid)
+                    leg_months.append(calendar.month_abbr[m])
+                if not all(cid in available for cid in leg_ids):
+                    continue
+
+                frame = pd.DataFrame(index=px.index)
+                for weight, cid in zip(spec["weights"], leg_ids):
+                    frame[cid] = px[cid]
+                    frame["value"] = frame.get("value", 0) + weight * px[cid]
+                frame["value"] = frame["value"] * spec["scale"]
+                base_maturity = maturity_map.get(leg_ids[0]) or _estimate_vix_maturity(base_month, year)
+                frame["dte"] = (base_maturity - pd.DatetimeIndex(frame.index)).days
+                frame = frame.dropna(subset=["value", "dte"])
+                frame = frame[frame["dte"] > 0].sort_values("dte", ascending=False)
+                if len(frame) < 5:
+                    continue
+
+                years_data[str(year)] = {
+                    "dte": [int(x) for x in frame["dte"].tolist()],
+                    "value": [round(float(x), 4) for x in frame["value"].tolist()],
+                    "contract_id": leg_ids[0],
+                    "legs": leg_ids,
+                    "leg_label": "-".join(leg_ids),
+                }
+
+            if not years_data:
+                continue
+
+            all_years = sorted(years_data.keys(), reverse=True)
+            current_year = all_years[0]
+            current_series = years_data[current_year]
+            current_value = current_series["value"][-1] if current_series["value"] else None
+            own_pct = _percentile_rank(current_value, current_series["value"])
+
+            def pooled_pct(n_years):
+                pool_years = all_years[:n_years]
+                vals = []
+                for yr in pool_years:
+                    vals.extend(years_data[yr]["value"])
+                return _percentile_rank(current_value, vals)
+
+            best_year, best_score = None, None
+            for yr in all_years[1:]:
+                score = _series_resemblance(
+                    current_series["dte"], current_series["value"],
+                    years_data[yr]["dte"], years_data[yr]["value"],
+                )
+                if score is not None and (best_score is None or score > best_score):
+                    best_year, best_score = yr, score
+
+            result[key] = {
+                "month": base_month,
+                "month_name": month_name,
+                "structure_type": stype,
+                "structure_label": spec["label"],
+                "leg_months": "-".join(leg_months) if years_data else "",
+                "current_year": current_year,
+                "current_value": round(float(current_value), 4) if current_value is not None else None,
+                "pct_own": own_pct,
+                "pct_3yr": pooled_pct(3),
+                "pct_5yr": pooled_pct(5),
+                "best_resemblance_year": best_year,
+                "best_resemblance_score": best_score,
+                "years": years_data,
+            }
+
+    return result
 
 
 def build_payload(wb_path: str) -> dict:
     """Run all phases and assemble the full JSON payload."""
-    # Phase modules keep rich diagnostic printouts for standalone research use.
-    # Server mode keeps the terminal operational; analysis belongs in the UI.
-    with redirect_stdout(io.StringIO()):
-        data = run_p1(wb_path, save=False, snapshot=False)
-        r2   = run_p2(data["master_df"], save=False, snapshot=False)
-        r3   = run_p3(data["master_df"], struct_long=r2["struct_long"], save=False, snapshot=False)
-        r4   = run_p4(data["master_df"], r2["struct_wide"], r3["regime_df"],
-                      save=False, snapshot=False)
-        r5   = run_p5(r3["struct_enriched"], r2["struct_wide"], r3["regime_df"],
-                      analog_df=r4["analogs"], save=False, snapshot=False)
+    print(f"\n{'='*60}")
+    print(f"  Loading workbook: {wb_path}")
+    print(f"{'='*60}\n")
+
+    data = run_p1(wb_path, save=False, snapshot=False)
+    r2   = run_p2(data["master_df"], save=False, snapshot=False)
+    r3   = run_p3(data["master_df"], struct_long=r2["struct_long"], save=False, snapshot=False)
+    r4   = run_p4(data["master_df"], r2["struct_wide"], r3["regime_df"], save=False, snapshot=False)
+    r5   = run_p5(r3["struct_enriched"], r2["struct_wide"], r3["regime_df"],
+                  analog_df=r4["analogs"], save=False, snapshot=False)
 
     master     = data["master_df"]
     vix_raw    = data["vix_raw"]
@@ -130,14 +258,7 @@ def build_payload(wb_path: str) -> dict:
         s = last.get(sc); d = last.get(dc); t = last.get(tc)
         if pd.isna(s): break
         chain.append({"generic": f"G{g}", "settle": round(float(s),3),
-                       "dte": int(d) if pd.notna(d) else None,
-                       "ticker": str(t) if pd.notna(t) else "",
-                       "contract": _contract_code(t)})
-
-    g1_contract = chain[0]["contract"] if chain else None
-    cur["G1_contract"] = g1_contract
-    cur["G1_ticker"] = chain[0]["ticker"] if chain else None
-    cur["vix_spot"] = fetch_vix_spot()
+                       "dte": int(d) if pd.notna(d) else None, "ticker": str(t) if pd.notna(t) else ""})
 
     # ── 3. Curve history (last 252 days) for sparklines ──
     hist_cols = [c for c in master.columns if c.endswith("_settle")][:8]
@@ -159,14 +280,7 @@ def build_payload(wb_path: str) -> dict:
                  "pct_seasonal_month","pct_dte_bucket","pct_seasonal_joint","richness"]
     snap = r2["snapshot"]
     if "richness" not in snap.columns:
-        try:
-            from phase2_structure_engine import classify_richness
-        except ImportError:
-            def classify_richness(pct):
-                if pct is None or (isinstance(pct, float) and pct != pct): return "unknown"
-                if pct >= 80: return "very_rich" if pct >= 90 else "rich"
-                if pct <= 20: return "very_cheap" if pct <= 10 else "cheap"
-                return "neutral"
+        from phase2_structure_engine import classify_richness
         snap = snap.copy()
         snap["richness"] = snap["pct_3y"].apply(classify_richness)
     structures = [_row(r, snap_cols) for _, r in snap.iterrows()]
@@ -192,8 +306,7 @@ def build_payload(wb_path: str) -> dict:
     # ── 7. Analog expectancy ──
     ae_cols = ["metric","window","weighted_mean","weighted_std","pos_ratio","hit_ratio","dominant_dir","n_analogs"]
     ae_cols_safe = [c for c in ae_cols if c in r5["analog_exp"].columns]
-    _ae_df = r5.get("analog_exp", pd.DataFrame())
-    analog_exp = [_row(r, ae_cols_safe) for _, r in _ae_df.iterrows()] if not _ae_df.empty else []
+    analog_exp = [_row(r, ae_cols_safe) for _, r in r5["analog_exp"].iterrows()] if not r5["analog_exp"].empty else []
 
     # ── 8. Expectancy table (current conditions) ──
     et = r5["exp_table"]
@@ -209,9 +322,7 @@ def build_payload(wb_path: str) -> dict:
             d_cols_safe = [c for c in d_cols if c in detail.columns]
             exp_detail[sname] = [_row(r, d_cols_safe) for _, r in detail.head(10).iterrows()]
 
-    # ── 9. CONTRACT seasonality (indexed by DTE) ──
-    #  For each contract letter, build years → {dte[], settle[]}
-    #  Also compute "most resonant year" from analog distribution
+    # ── 9. CONTRACT seasonality ──
     analog_year_counts = r4["analogs"]["analog_date"].dt.year.value_counts().to_dict()
     most_resonant_year = str(max(analog_year_counts, key=analog_year_counts.get)) if analog_year_counts else None
 
@@ -231,7 +342,6 @@ def build_payload(wb_path: str) -> dict:
                 "contract_id": merged["contract_id"].iloc[0]
             }
         if years_data:
-            # find current year entry
             all_years = sorted(years_data.keys(), reverse=True)
             contract_seasonal[letter] = {
                 "month": month_num,
@@ -240,7 +350,7 @@ def build_payload(wb_path: str) -> dict:
                 "years": years_data
             }
 
-    # ── 10. STRUCTURE seasonality (indexed by g_front_dte) ──
+    # ── 10. STRUCTURE seasonality ──
     sl = r3["struct_enriched"]
     struct_seasonal = {}
     for sname, grp in sl.groupby("name"):
@@ -259,6 +369,9 @@ def build_payload(wb_path: str) -> dict:
                 "most_resonant_year": most_resonant_year if most_resonant_year in years_data else (all_years[1] if len(all_years) > 1 else None),
                 "years": years_data
             }
+
+    # ── 10b. ABSOLUTE MONTH seasonality for dashboard tab ──
+    seasonal_all = build_absolute_month_seasonality(vix_raw, tenure_df)
 
     # ── 11. Regime distribution stats ──
     regime_dist = {}
@@ -333,6 +446,7 @@ def build_payload(wb_path: str) -> dict:
         "conditions":      conditions_clean,
         "contract_seasonal": contract_seasonal,
         "struct_seasonal":   struct_seasonal,
+        "seasonal_all":      seasonal_all,
     }
     return payload
 
@@ -341,26 +455,16 @@ def load_data(wb_path: str):
     STATE["loading"] = True
     STATE["error"]   = None
     try:
-        started_at = time.perf_counter()
-        print(f"Loading dashboard data from {wb_path} ...")
         payload = build_payload(wb_path)
         STATE["payload"]   = payload
         STATE["ready"]     = True
         STATE["loaded_at"] = datetime.now().isoformat()
-        elapsed = time.perf_counter() - started_at
-        meta = payload.get("meta", {})
-        print(
-            "Dashboard data ready "
-            f"({meta.get('report_date', 'unknown date')}, "
-            f"{meta.get('n_dates', 0):,} dates, "
-            f"{meta.get('n_structures', 0):,} structures, "
-            f"{elapsed:.1f}s)"
-        )
+        print(f"\n✓ Data loaded successfully ({datetime.now().strftime('%H:%M:%S')})")
     except Exception as e:
         import traceback
         STATE["error"]  = str(e)
         STATE["ready"]  = False
-        print(f"Error loading dashboard data: {e}")
+        print(f"\n✗ Error loading data: {e}")
         traceback.print_exc()
     finally:
         STATE["loading"] = False
@@ -372,11 +476,9 @@ def load_data(wb_path: str):
 
 @app.route("/")
 def index():
-    template_path = Path(__file__).parent / "templates" / "dashboard.html"
-    if not template_path.exists():
-        return "dashboard.html not found in templates/", 404
-    html = template_path.read_text(encoding="utf-8")
-    return app.response_class(response=html, mimetype="text/html")
+    # Serve dashboard from same directory as this file
+    template_path = _HERE / "templates" / "dashboard.html"
+    return template_path.read_text(encoding="utf-8")
 
 
 @app.route("/api/data")
@@ -423,9 +525,9 @@ def api_status():
 
 if __name__ == "__main__":
 
-    # HARDCODED EXCEL PATH
+    # HARDCODED EXCEL PATH — update to your local path
     wb_path = Path(
-        "C:\\Users\\ARB\\OneDrive\\Documents\\python\\vix-dashboard-main\\vix voxx seasonal.xlsx"
+        "/Users/ratneshkushwaha/Downloads/vix dashboard/vix voxx seasonal.xlsx"
     ).resolve()
 
     if not wb_path.exists():
@@ -437,8 +539,10 @@ if __name__ == "__main__":
     HOST = "127.0.0.1"
     PORT = 5002
 
-    print(f"Workbook : {wb_path}")
-    print(f"Dashboard: http://{HOST}:{PORT}")
+    print(f"  Workbook : {wb_path}")
+    print(f"  Server   : http://{HOST}:{PORT}")
+
+    print("\nLoading data on startup...")
     load_data(str(wb_path))
 
     app.run(
