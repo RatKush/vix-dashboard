@@ -522,34 +522,19 @@ def build_analogs(master_df:   pd.DataFrame,
     if target_date is None:
         target_date = regime_df.index.max()
 
-    sep = "─" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  ·  Phase 4: Analog Engine")
-    print(sep)
-    print(f"  Target date : {target_date.date()}")
-    print(f"  Method      : {method}")
-    print(f"  Top-N       : {top_n}")
-    print(f"  Embargo     : ±{EMBARGO_DAYS} days\n")
-
-    print("[1/4]  Building Feature Matrix...")
+    print(f"  Phase 4: Analog Engine  ...  Target: {target_date.date()}  Top-N: {top_n}  Method: {method}", end="")
     feat_df, feat_mat, feat_names = build_feature_matrix(
         regime_df, struct_wide, feature_spec
     )
     n_valid = (~np.isnan(feat_mat)).sum(axis=1)
-    print(f"         {feat_mat.shape[0]} dates × {feat_mat.shape[1]} features")
-    print(f"         Avg valid features per date: {n_valid.mean():.1f}")
 
-    print("\n[2/4]  Similarity Search...")
     analog_df = search_analogs(
         target_date, feat_df, feat_mat, feat_names,
         feature_spec, regime_df, top_n=top_n, method=method
     )
-    print(f"         {len(analog_df)} analogs found")
 
-    print("\n[3/4]  Attaching Forward Context...")
     analog_df = attach_forward_context(analog_df, master_df, struct_wide)
 
-    print("\n[4/4]  Clustering + Feature Contributions...")
     clusters   = cluster_analogs(analog_df)
     analog_dates_list = analog_df["analog_date"].tolist()
     contrib_df = feature_contribution(
@@ -560,13 +545,7 @@ def build_analogs(master_df:   pd.DataFrame,
     avail = feat_df.index[feat_df.index <= target_date]
     target_row = feat_df.loc[avail[-1]] if len(avail) else pd.Series()
 
-    print(f"\n{sep}")
-    print("  PHASE 4 COMPLETE")
-    print(f"  Analogs returned:       {len(analog_df)}")
-    print(f"  Regime clusters:        {len(clusters)}")
-    print(f"  Feature groups tracked: {len(FEATURE_GROUPS)}")
-    print(sep)
-
+    print("OK")
     return {
         "feature_matrix": (feat_df, feat_mat, feat_names),
         "analogs":        analog_df,

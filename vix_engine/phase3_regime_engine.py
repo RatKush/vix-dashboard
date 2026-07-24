@@ -264,12 +264,10 @@ def detect_transitions(regime_series: pd.Series) -> pd.DataFrame:
 
 def build_regime_df(master_df: pd.DataFrame) -> pd.DataFrame:
     """Build the full per-date regime DataFrame."""
-    print("  [SIGNALS]     Extracting curve / SPX / vol signals...")
     curve_sig = extract_curve_signals(master_df)
     spx_sig   = extract_spx_signals(master_df)
     vol_sig   = extract_vol_signals(master_df)
 
-    print("  [CLASSIFY]    Assigning regime labels...")
     curve_regime = classify_curve_regime(curve_sig)
     spx_regime   = classify_spx_regime(spx_sig)
     vol_regime   = classify_vol_regime(vol_sig)
@@ -279,7 +277,6 @@ def build_regime_df(master_df: pd.DataFrame) -> pd.DataFrame:
                 vol_regime.astype(str))
     combined.name = "combined_regime"
 
-    print("  [SMOOTH]      Smoothing (5-day majority vote)...")
     curve_smooth = smooth_regime(curve_regime, REGIME_SMOOTH_WINDOW)
     spx_smooth   = smooth_regime(spx_regime,   REGIME_SMOOTH_WINDOW)
     vol_smooth   = smooth_regime(vol_regime,   REGIME_SMOOTH_WINDOW)
@@ -288,7 +285,6 @@ def build_regime_df(master_df: pd.DataFrame) -> pd.DataFrame:
                        vol_smooth.astype(str))
     combined_smooth.name = "combined_regime_smooth"
 
-    print("  [TRANSITIONS] Detecting regime transitions...")
     curve_trans = detect_transitions(curve_regime)[["transition", "streak_days"]].rename(
         columns={"transition": "curve_transition", "streak_days": "curve_streak"})
     spx_trans   = detect_transitions(spx_regime)[["transition", "streak_days"]].rename(
@@ -430,34 +426,18 @@ def enrich_structures_with_regime(struct_long: pd.DataFrame,
 def build_regimes(master_df: pd.DataFrame,
                   struct_long: pd.DataFrame = None) -> dict:
     """Full Phase 3 pipeline."""
-    sep = "─" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  ·  Phase 3: Regime Engine")
-    print(sep)
-
-    print("\n[1/3]  Signal Extraction + Regime Classification")
+    print(f"  Phase 3: Regime Engine  ...  ", end="")
     regime_df = build_regime_df(master_df)
 
-    print("\n[2/3]  Regime Statistics")
     stats = regime_statistics(regime_df)
 
-    print("\n[3/3]  Current Regime + Structure Enrichment")
     cur      = current_regime(regime_df)
     enriched = None
     if struct_long is not None:
         enriched = enrich_structures_with_regime(struct_long, regime_df)
-        print(f"         Enriched struct_long: {len(enriched):,} rows with regime context")
 
     n_combined = regime_df["combined_regime"].nunique()
-    print(f"\n{sep}")
-    print("  PHASE 3 COMPLETE")
-    print(f"  Dates classified:     {len(regime_df):,}")
-    print(f"  Unique curve regimes: {regime_df['curve_regime'].nunique()}")
-    print(f"  Unique SPX regimes:   {regime_df['spx_regime'].nunique()}")
-    print(f"  Unique vol regimes:   {regime_df['vol_regime'].nunique()}")
-    print(f"  Unique combined:      {n_combined}")
-    print(sep)
-
+    print("OK")
     return {
         "regime_df":       regime_df,
         "regime_stats":    stats,

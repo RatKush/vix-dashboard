@@ -32,6 +32,7 @@ from phase2_structure_engine  import run as run_p2
 from phase3_regime_engine     import run as run_p3
 from phase4_analog_engine     import run as run_p4
 from phase5_expectancy_engine import run as run_p5
+from seasonal_signal_engine import compute_seasonal_signals, seasonal_signal_report
 
 app = Flask(__name__)
 
@@ -147,6 +148,8 @@ def build_absolute_month_seasonality(vix_raw: pd.DataFrame, tenure_df: pd.DataFr
     for base_month in range(1, 13):
         month_name = calendar.month_abbr[base_month]
         years = sorted(vix_raw.loc[vix_raw["month"] == base_month, "year"].dropna().astype(int).unique())
+        # Keep only 2022 onward (exclude 2021 and older)
+        years = [y for y in years if y >= 2022]
 
         for stype, spec in SEASONAL_STRUCTURES.items():
             key = f"{month_name} {spec['label']}"
@@ -171,7 +174,7 @@ def build_absolute_month_seasonality(vix_raw: pd.DataFrame, tenure_df: pd.DataFr
                 base_maturity = maturity_map.get(leg_ids[0]) or _estimate_vix_maturity(base_month, year)
                 frame["dte"] = (base_maturity - pd.DatetimeIndex(frame.index)).days
                 frame = frame.dropna(subset=["value", "dte"])
-                frame = frame[frame["dte"] > 0].sort_values("dte", ascending=False)
+                frame = frame[frame["dte"] > 0].sort_values("dte", ascending=True)
                 if len(frame) < 5:
                     continue
 
@@ -189,7 +192,7 @@ def build_absolute_month_seasonality(vix_raw: pd.DataFrame, tenure_df: pd.DataFr
             all_years = sorted(years_data.keys(), reverse=True)
             current_year = all_years[0]
             current_series = years_data[current_year]
-            current_value = current_series["value"][-1] if current_series["value"] else None
+            current_value = current_series["value"][0] if current_series["value"] else None
             own_pct = _percentile_rank(current_value, current_series["value"])
 
             def pooled_pct(n_years):
@@ -229,10 +232,7 @@ def build_absolute_month_seasonality(vix_raw: pd.DataFrame, tenure_df: pd.DataFr
 
 def build_payload(wb_path: str) -> dict:
     """Run all phases and assemble the full JSON payload."""
-    print(f"\n{'='*60}")
-    print(f"  Loading workbook: {wb_path}")
-    print(f"{'='*60}\n")
-
+    print(f"  Loading: {wb_path}")
     data = run_p1(wb_path, save=False, snapshot=False)
     r2   = run_p2(data["master_df"], save=False, snapshot=False)
     r3   = run_p3(data["master_df"], struct_long=r2["struct_long"], save=False, snapshot=False)
@@ -297,9 +297,10 @@ def build_payload(wb_path: str) -> dict:
     a_cols = ["rank","analog_date","composite_score","distance_euclidean",
               "similarity_cosine","curve_regime","spx_regime","vol_regime",
               "front_spread","front_fly","vix_level","spx_trend_21d",
-              "G1_dte","spx_5d_fwd_pct","spx_10d_fwd_pct","spx_21d_fwd_pct",
+              "G1_dte",
               "spread_G1G2_5d_chg","spread_G1G2_10d_chg","spread_G1G2_21d_chg",
-              "fly_G1G2G3_5d_chg","fly_G1G2G3_10d_chg","fly_G1G2G3_21d_chg"]
+              "fly_G1G2G3_5d_chg","fly_G1G2G3_10d_chg","fly_G1G2G3_21d_chg",
+              "ratio12_G1G2G3_5d_chg","ratio12_G1G2G3_10d_chg","ratio12_G1G2G3_21d_chg"]
     a_cols_safe = [c for c in a_cols if c in r4["analogs"].columns]
     analogs = [_row(r, a_cols_safe) for _, r in r4["analogs"].iterrows()]
 
@@ -331,10 +332,11 @@ def build_payload(wb_path: str) -> dict:
         month_num = grp["month"].iloc[0]
         years_data = {}
         for year, ygrp in grp.groupby("year"):
+            if year < 2022: continue
             merged = ygrp.merge(
                 generic_df[["date","contract_id","dte"]].drop_duplicates(),
                 on=["date","contract_id"], how="left"
-            ).dropna(subset=["dte"]).sort_values("dte", ascending=False)
+            ).dropna(subset=["dte"]).sort_values("dte", ascending=True)
             if len(merged) < 5: continue
             years_data[str(year)] = {
                 "dte":    [int(x) for x in merged["dte"].tolist()],
@@ -356,7 +358,8 @@ def build_payload(wb_path: str) -> dict:
     for sname, grp in sl.groupby("name"):
         years_data = {}
         for year, ygrp in grp.groupby("year"):
-            ygrp2 = ygrp.dropna(subset=["g_front_dte","value"]).sort_values("g_front_dte", ascending=False)
+            if year < 2022: continue
+            ygrp2 = ygrp.dropna(subset=["g_front_dte","value"]).sort_values("g_front_dte", ascending=True)
             if len(ygrp2) < 5: continue
             years_data[str(year)] = {
                 "dte":   [int(x) for x in ygrp2["g_front_dte"].tolist()],
@@ -372,6 +375,9 @@ def build_payload(wb_path: str) -> dict:
 
     # ── 10b. ABSOLUTE MONTH seasonality for dashboard tab ──
     seasonal_all = build_absolute_month_seasonality(vix_raw, tenure_df)
+
+    # ── 10c. SEASONAL TRADE SIGNALS ──
+    seasonal_signals = compute_seasonal_signals(seasonal_all, current_regime=cur)
 
     # ── 11. Regime distribution stats ──
     regime_dist = {}
@@ -447,6 +453,7 @@ def build_payload(wb_path: str) -> dict:
         "contract_seasonal": contract_seasonal,
         "struct_seasonal":   struct_seasonal,
         "seasonal_all":      seasonal_all,
+        "seasonal_signals":  seasonal_signals,
     }
     return payload
 
@@ -459,12 +466,15 @@ def load_data(wb_path: str):
         STATE["payload"]   = payload
         STATE["ready"]     = True
         STATE["loaded_at"] = datetime.now().isoformat()
-        print(f"\n✓ Data loaded successfully ({datetime.now().strftime('%H:%M:%S')})")
+        seasonal_sigs = STATE["payload"].get("seasonal_signals", [])
+        if seasonal_sigs:
+            print(seasonal_signal_report(seasonal_sigs, top_n=8))
+        print(f"  ✓ Data loaded at {datetime.now().strftime('%H:%M:%S')}")
     except Exception as e:
         import traceback
         STATE["error"]  = str(e)
         STATE["ready"]  = False
-        print(f"\n✗ Error loading data: {e}")
+        print(f"  ✗ Error: {e}")
         traceback.print_exc()
     finally:
         STATE["loading"] = False
@@ -539,10 +549,7 @@ if __name__ == "__main__":
     HOST = "127.0.0.1"
     PORT = 5002
 
-    print(f"  Workbook : {wb_path}")
-    print(f"  Server   : http://{HOST}:{PORT}")
-
-    print("\nLoading data on startup...")
+    print(f"  Server: http://{HOST}:{PORT}")
     load_data(str(wb_path))
 
     app.run(

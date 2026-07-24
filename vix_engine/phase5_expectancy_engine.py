@@ -92,7 +92,6 @@ def attach_forward_returns(struct_enriched: pd.DataFrame,
     Note: struct_wide is accepted for API compatibility but not used;
     forward returns are computed directly from struct_enriched value series.
     """
-    print("  [FWD_RETURNS]  Attaching forward returns to all structures...")
 
     df = struct_enriched.copy()
     df = df.sort_values(["name", "date"]).reset_index(drop=True)
@@ -121,8 +120,6 @@ def attach_forward_returns(struct_enriched: pd.DataFrame,
 
     # Drop rows where forward returns can't be computed (last w rows)
     # Keep them but NaN forward cols — filtered during stats computation
-    n_valid = df[f"fwd_{FORWARD_WINDOWS[0]}d_chg"].notna().sum()
-    print(f"         {len(df):,} rows; {n_valid:,} have forward data")
     return df
 
 
@@ -285,7 +282,6 @@ def build_expectancy_table(df: pd.DataFrame,
     """
     Combine all expectancy layers into one master table.
     """
-    print("  [EXPECTANCY]   Building conditional expectancy table...")
     layers = [
         compute_unconditional(df, windows),
         compute_percentile_conditional(df, windows),
@@ -298,10 +294,6 @@ def build_expectancy_table(df: pd.DataFrame,
     ]
     table = pd.concat([l for l in layers if not l.empty], ignore_index=True)
     table = table[table["confidence"] != "insufficient"].copy()
-    print(f"         {len(table):,} expectancy rows  "
-          f"({table.name.nunique()} structures × "
-          f"{table.condition.nunique()} condition types × "
-          f"{len(windows)} windows)")
     return table
 
 
@@ -631,23 +623,15 @@ def build_expectancy(struct_enriched: pd.DataFrame,
       analog_exp       — expectancy derived from Phase 4 analog set
       fwd_df           — struct_enriched with forward returns attached
     """
-    sep = "─" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  ·  Phase 5: Expectancy Engine")
-    print(sep)
-
-    print("\n[1/5]  Attaching Forward Returns...")
+    print(f"  Phase 5: Expectancy Engine  ...  ", end="")
     fwd_df = attach_forward_returns(struct_enriched, struct_wide, windows)
     fwd_df = assign_pct_bucket(fwd_df)
 
-    print("\n[2/5]  Building Conditional Expectancy Table...")
     exp_table = build_expectancy_table(fwd_df, windows)
 
-    print("\n[3/5]  Extracting Current Conditions...")
     conditions = get_current_conditions(fwd_df, regime_df)
-    print(f"         {len(conditions)} structures with current state")
 
-    print("\n[4/5]  Synthesizing Trade Biases...")
+
     bias_list = []
     for struct_name in sorted(conditions.keys()):
         bias = synthesize_trade_bias(struct_name, conditions, exp_table, windows)
@@ -657,24 +641,12 @@ def build_expectancy(struct_enriched: pd.DataFrame,
     n_long    = sum(1 for b in bias_list if b.get("direction") == "LONG")
     n_short   = sum(1 for b in bias_list if b.get("direction") == "SHORT")
     n_neutral = sum(1 for b in bias_list if b.get("direction") == "NEUTRAL")
-    print(f"         LONG: {n_long}  SHORT: {n_short}  NEUTRAL: {n_neutral}")
 
-    print("\n[5/5]  Analog-Based Expectancy...")
     analog_exp = pd.DataFrame()
     if analog_df is not None and not analog_df.empty:
         analog_exp = analog_expectancy(analog_df, windows)
-        print(f"         {len(analog_exp)} analog expectancy rows")
-    else:
-        print("         (no analog_df provided — skipping)")
-
     n_high = sum(1 for b in bias_list if b.get("conviction") == "high")
-    print(f"\n{sep}")
-    print("  PHASE 5 COMPLETE")
-    print(f"  Expectancy rows:   {len(exp_table):,}")
-    print(f"  Structures:        {exp_table.name.nunique()}")
-    print(f"  Signals generated: {len(signal_df)}  (high conviction: {n_high})")
-    print(sep)
-
+    print("OK")
     return {
         "exp_table":      exp_table,
         "conditions":     conditions,

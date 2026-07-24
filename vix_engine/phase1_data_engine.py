@@ -100,7 +100,6 @@ def estimate_vix_maturity(month, year):
 
 def load_vix_sheet(wb_path, sheet_name="VIX"):
     """Parse VIX settle prices into a tidy long DataFrame."""
-    print(f"  [VIX]    sheet='{sheet_name}'")
     raw = pd.read_excel(wb_path, sheet_name=sheet_name, header=None)
 
     # Find date-header row: col[1] is large serial AND col[0] is NOT a UX ticker
@@ -114,7 +113,6 @@ def load_vix_sheet(wb_path, sheet_name="VIX"):
 
     if date_row_idx is None:
         raise ValueError("Cannot find date-header row in vix sheet.")
-    print(f"         Date-header row index: {date_row_idx}")
 
     date_row = raw.iloc[date_row_idx]
     col_dates = {}
@@ -122,7 +120,6 @@ def load_vix_sheet(wb_path, sheet_name="VIX"):
         dt = excel_serial_to_date(date_row.iloc[ci])
         if dt is not pd.NaT and pd.notna(dt):
             col_dates[ci] = dt
-    print(f"         {len(col_dates)} date columns")
 
     records = []
     for i in range(date_row_idx + 1, len(raw)):
@@ -143,7 +140,6 @@ def load_vix_sheet(wb_path, sheet_name="VIX"):
         raise ValueError("No data parsed from vix sheet.")
     df["date"] = pd.to_datetime(df["date"])
     df = df.sort_values(["date", "year", "month"]).reset_index(drop=True)
-    print(f"         {df['ticker'].nunique()} contracts x {df['date'].nunique()} dates = {len(df):,} rows")
     return df
 
 
@@ -153,7 +149,6 @@ def load_vix_sheet(wb_path, sheet_name="VIX"):
 
 def load_tenure_sheet(wb_path, sheet_name="tenure"):
     """Parse maturity dates and tenure windows."""
-    print(f"  [TENURE] sheet='{sheet_name}'")
     raw = pd.read_excel(wb_path, sheet_name=sheet_name, header=None)
 
     # FIX: replaced next(generator) with explicit loop to avoid silent StopIteration
@@ -163,7 +158,6 @@ def load_tenure_sheet(wb_path, sheet_name="tenure"):
         if "month" in str(row.iloc[0]).lower():
             header_idx = i
             break
-    print(f"         Header row: {header_idx}")
 
     records = []
     for _, row in raw.iloc[header_idx + 1:].reset_index(drop=True).iterrows():
@@ -188,7 +182,6 @@ def load_tenure_sheet(wb_path, sheet_name="tenure"):
     df = pd.DataFrame(records)
     df["contract_ticker"] = df["contract_id"].apply(
         lambda c: f"UX{c} Index" if c else None)
-    print(f"         {len(df)} records")
     return df
 
 
@@ -198,7 +191,6 @@ def load_tenure_sheet(wb_path, sheet_name="tenure"):
 
 def load_spx_sheet(wb_path, sheet_name="SPX"):
     """Parse SPX/SX5E OHLC from three stacked blocks."""
-    print(f"  [SPX]    sheet='{sheet_name}'")
     raw = pd.read_excel(wb_path, sheet_name=sheet_name, header=None)
 
     block_rows = {}
@@ -209,7 +201,6 @@ def load_spx_sheet(wb_path, sheet_name="SPX"):
             block_rows[val] = i
     if not block_rows:
         block_rows = {"PX_LAST": 1, "PX_HIGH": 7, "PX_LOW": 12}
-    print(f"         Blocks at rows: {block_rows}")
 
     spx_data = {}
     for block_name, bstart in block_rows.items():
@@ -258,7 +249,6 @@ def load_spx_sheet(wb_path, sheet_name="SPX"):
         spx_df["spx_return_21d"] = spx_df["spx_last"].pct_change(21)
         roll_max = spx_df["spx_last"].cummax()
         spx_df["spx_drawdown"]   = (spx_df["spx_last"] - roll_max) / roll_max
-    print(f"         {len(spx_df)} dates  cols: {list(spx_df.columns)}")
     return spx_df
 
 
@@ -274,7 +264,6 @@ def build_generic_chain(vix_df, tenure_df):
     FIX: renamed inner loop variable from 'r' to 'rec' to avoid
          shadowing the outer loop's row object.
     """
-    print("  [GENERIC] Building chain...")
     maturity_map = {
         str(row["contract_id"]).strip(): pd.Timestamp(row["maturity_date"])
         for _, row in tenure_df.iterrows()
@@ -307,7 +296,6 @@ def build_generic_chain(vix_df, tenure_df):
 
     df = pd.DataFrame(records)
     df = df[df["generic"] != "EXPIRED"].sort_values(["date", "generic_num"]).reset_index(drop=True)
-    print(f"         {df['generic'].nunique()} generics  {df['date'].nunique()} dates  {len(df):,} rows")
     return df
 
 
@@ -317,7 +305,6 @@ def build_generic_chain(vix_df, tenure_df):
 
 def build_wide_settle(generic_df, max_g=9):
     """Pivot to date by G1..G9 settle / dte / ticker wide format."""
-    print(f"  [WIDE]   Pivoting to G1..G{max_g}")
     sub = generic_df[generic_df["generic_num"] <= max_g].copy()
 
     def pivot(col):
@@ -326,7 +313,6 @@ def build_wide_settle(generic_df, max_g=9):
         return pt
 
     wide = pd.concat([pivot("settle"), pivot("dte"), pivot("ticker")], axis=1).sort_index()
-    print(f"         {len(wide)} dates x {len(wide.columns)} cols")
     return wide
 
 
@@ -336,21 +322,11 @@ def build_wide_settle(generic_df, max_g=9):
 
 def build_master(wb_path, vix_sheet="VIX", tenure_sheet="tenure", spx_sheet="SPX"):
     """Run full Phase 1 pipeline. Returns dict of DataFrames."""
-    sep = "-" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  -  Phase 1: Data Engine")
-    print(sep)
-    print(f"  Workbook: {wb_path}\n")
-
-    print("[1/5]  VIX Sheet")
+    print(f"  Phase 1: Data Engine  ...  ", end="")
     vix_raw = load_vix_sheet(wb_path, vix_sheet)
-    print("\n[2/5]  Tenure Sheet")
     tenure_df = load_tenure_sheet(wb_path, tenure_sheet)
-    print("\n[3/5]  SPX Sheet")
     spx_df = load_spx_sheet(wb_path, spx_sheet)
-    print("\n[4/5]  Generic Chain + DTE Buckets")
     generic_df = build_generic_chain(vix_raw, tenure_df)
-    print("\n[5/5]  Wide Matrix + SPX Merge")
     wide_df   = build_wide_settle(generic_df)
     master_df = wide_df.join(spx_df, how="left")
     date_index = pd.DatetimeIndex(master_df.index)
@@ -359,15 +335,7 @@ def build_master(wb_path, vix_sheet="VIX", tenure_sheet="tenure", spx_sheet="SPX
     master_df["quarter"] = date_index.quarter
     master_df["weekday"] = date_index.dayofweek
 
-    print(f"\n{sep}")
-    print("  PHASE 1 COMPLETE")
-    print(f"  Rows:     {len(master_df):,}")
-    print(f"  Columns:  {len(master_df.columns)}")
-    print(f"  Dates:    {date_index.min().date()} -> {date_index.max().date()}")
-    gens = sorted([c.replace("_settle", "") for c in master_df.columns if c.endswith("_settle")])
-    print(f"  Generics: {gens}")
-    print(sep)
-
+    print("OK")
     return {"vix_raw": vix_raw, "tenure": tenure_df, "spx": spx_df,
             "generic_df": generic_df, "wide_df": wide_df, "master_df": master_df}
 

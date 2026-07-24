@@ -85,7 +85,6 @@ def compute_structures(master_df: pd.DataFrame,
     FIX: master_df must be date-indexed; guard added. Values computed as
     plain VIX-point differences (no 100x multiplier).
     """
-    print("  [STRUCTURES] Computing all structure values...")
 
     # Ensure we have a date index
     if not isinstance(master_df.index, pd.DatetimeIndex):
@@ -143,8 +142,6 @@ def compute_structures(master_df: pd.DataFrame,
     df["date"] = pd.to_datetime(df["date"])
     df["g_front_dte_bucket"] = df["g_front_dte"].apply(_dte_bucket_label)
 
-    print(f"         {df.name.nunique()} structures x {df.date.nunique()} dates "
-          f"= {len(df):,} rows")
     return df
 
 
@@ -174,7 +171,6 @@ def _rolling_zscore(series: pd.Series, window: int) -> pd.Series:
 
 def compute_rolling_metrics(struct_df: pd.DataFrame) -> pd.DataFrame:
     """Compute all rolling metrics for every structure series."""
-    print("  [METRICS]    Rolling percentiles + z-scores + ROC...")
     results = []
 
     for name, grp in struct_df.groupby("name", sort=False):
@@ -192,7 +188,6 @@ def compute_rolling_metrics(struct_df: pd.DataFrame) -> pd.DataFrame:
 
     df = pd.concat(results, ignore_index=True)
     df = df.sort_values(["name", "date"]).reset_index(drop=True)
-    print(f"         Done. {len(df):,} rows with metrics")
     return df
 
 
@@ -207,7 +202,6 @@ def compute_seasonal_percentiles(struct_df: pd.DataFrame) -> pd.DataFrame:
     FIX: values cast to float explicitly before np.isnan to handle
     object-typed arrays from mixed groupby results.
     """
-    print("  [SEASONAL]   Computing conditional percentiles...")
 
     df = struct_df.sort_values(["name", "date"]).copy()
 
@@ -239,7 +233,6 @@ def compute_seasonal_percentiles(struct_df: pd.DataFrame) -> pd.DataFrame:
     df["pct_dte_bucket"]     = conditional_pct(["name", "g_front_dte_bucket"])
     df["pct_seasonal_joint"] = conditional_pct(["name", "month", "g_front_dte_bucket"])
 
-    print("         Done.")
     return df
 
 
@@ -249,7 +242,6 @@ def compute_seasonal_percentiles(struct_df: pd.DataFrame) -> pd.DataFrame:
 
 def build_structure_wide(struct_df: pd.DataFrame) -> pd.DataFrame:
     """Pivot structure_df to date-indexed wide format."""
-    print("  [WIDE]       Pivoting structures to wide format...")
 
     metric_cols = [
         "value",
@@ -269,7 +261,6 @@ def build_structure_wide(struct_df: pd.DataFrame) -> pd.DataFrame:
         frames.append(pt)
 
     wide = pd.concat(frames, axis=1).sort_index()
-    print(f"         {len(wide)} dates x {len(wide.columns)} columns")
     return wide
 
 
@@ -361,21 +352,13 @@ def scan_extremes(snap: pd.DataFrame,
 def build_structures(master_df: pd.DataFrame,
                      max_generics: int = 9) -> dict:
     """Full Phase 2 pipeline."""
-    sep = "─" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  ·  Phase 2: Structure Engine")
-    print(sep)
-
-    print("\n[1/4]  Structure Value Computation")
+    print(f"  Phase 2: Structure Engine  ...  ", end="")
     struct_df = compute_structures(master_df, max_generics)
 
-    print("\n[2/4]  Rolling Metrics (percentiles, z-scores, ROC)")
     struct_df = compute_rolling_metrics(struct_df)
 
-    print("\n[3/4]  Seasonal & DTE-Conditional Percentiles")
     struct_df = compute_seasonal_percentiles(struct_df)
 
-    print("\n[4/4]  Wide Pivot + Snapshot")
     struct_wide = build_structure_wide(struct_df)
     snap        = current_snapshot(struct_df)
     snap        = add_richness(snap)
@@ -383,15 +366,7 @@ def build_structures(master_df: pd.DataFrame,
 
     n_rich  = len(extremes["rich"])
     n_cheap = len(extremes["cheap"])
-    print(f"\n{sep}")
-    print("  PHASE 2 COMPLETE")
-    print(f"  Structures:  {struct_df.name.nunique()}")
-    print(f"  Dates:       {struct_df.date.nunique()}")
-    print(f"  Total rows:  {len(struct_df):,}")
-    print(f"  Wide cols:   {len(struct_wide.columns)}")
-    print(f"  Rich (≥80th): {n_rich}   Cheap (≤20th): {n_cheap}")
-    print(sep)
-
+    print("OK")
     return {
         "struct_long": struct_df,
         "struct_wide": struct_wide,

@@ -82,8 +82,6 @@ body { background:var(--bg); color:var(--text); font-family:var(--sans); font-si
 table.dt { width:100%; border-collapse:collapse; font-size:11.5px; }
 table.dt th { background:var(--bg1); color:var(--muted); padding:6px 10px; text-align:left; font-weight:600; font-size:10px; letter-spacing:.07em; text-transform:uppercase; position:sticky; top:0; cursor:pointer; user-select:none; white-space:nowrap; font-family:var(--mono); border-bottom:1px solid var(--border); }
 table.dt th:hover { color:var(--text); }
-table.dt th.sort-asc::after  { content:" ↑"; color:var(--accent); }
-table.dt th.sort-desc::after { content:" ↓"; color:var(--accent); }
 table.dt td { padding:5px 10px; border-bottom:1px solid var(--border); white-space:nowrap; font-family:var(--mono); }
 table.dt tr:hover td { background:var(--bg3); }
 
@@ -104,6 +102,13 @@ table.dt tr:hover td { background:var(--bg3); }
 .sort-bar label { font-size:10px; color:var(--muted); font-family:var(--mono); text-transform:uppercase; letter-spacing:.08em; }
 .sort-btn { padding:4px 10px; background:var(--bg3); border:1px solid var(--border2); color:var(--text); border-radius:3px; font-size:11px; font-family:var(--mono); cursor:pointer; transition:all .12s; }
 .sort-btn:hover, .sort-btn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+.sort-arrow { font-size:10px; margin-left:2px; }
+.info-icon {
+  cursor:help; opacity:0.6; font-style:normal; font-size:11px;
+  margin-left:3px; vertical-align:super; display:inline-block; position:relative;
+}
+.info-icon:hover { opacity:1; }
+.info-icon .tip-text { display:none; }
 .filter-input { padding:4px 10px; background:var(--bg3); border:1px solid var(--border2); color:var(--text); border-radius:3px; font-size:11px; font-family:var(--mono); outline:none; width:160px; }
 .filter-input:focus { border-color:var(--accent); }
 
@@ -249,6 +254,25 @@ table.dt tr:hover td { background:var(--bg3); }
   border-radius:50%;
   flex-shrink:0;
 }
+
+.analog-info-panel { position:absolute; top:30px; left:0; right:0; background:#0d1220; border:1px solid #1e2d45; border-radius:6px; padding:16px 18px; font-size:12px; line-height:1.6; z-index:20; display:none; box-shadow:0 8px 30px rgba(0,0,0,0.6); max-width:640px; margin:0 auto; }
+.analog-info-panel.visible { display:block; }
+.analog-info-panel h4 { color:#e2e8f0; font-size:12px; margin:10px 0 4px; font-weight:600; }
+.analog-info-panel h4:first-child { margin-top:0; }
+.analog-info-panel p { margin:0 0 6px; color:#94a3b8; }
+.analog-info-panel code { color:#60a5fa; background:rgba(59,130,246,0.1); padding:1px 5px; border-radius:2px; font-size:11px; }
+.analog-info-panel .highlight { color:#f59e0b; font-weight:600; }
+.radar-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px,1fr)); gap:10px; }
+.radar-card { background:var(--bg3); border:1px solid var(--border); border-radius:6px; padding:12px; transition:all .15s; }
+.radar-card:hover { border-color:var(--border2); }
+.radar-card .rc-title { font-size:11px; font-weight:600; color:#e2e8f0; font-family:var(--mono); margin-bottom:4px; }
+.radar-card .rc-sub { font-size:9px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; margin-bottom:8px; }
+.radar-card .rc-stat { display:flex; justify-content:space-between; align-items:center; padding:3px 0; font-size:11px; }
+.radar-card .rc-stat .l { color:#94a3b8; font-size:10px; }
+.radar-card .rc-stat .v { font-family:var(--mono); font-weight:600; }
+.radar-card .rc-bar { height:4px; border-radius:2px; margin:4px 0 6px; background:var(--bg1); overflow:hidden; }
+.radar-card .rc-bar-fill { height:100%; border-radius:2px; transition:width .3s; }
+.radar-card .rc-tag { display:inline-block; font-size:9px; padding:2px 7px; border-radius:3px; font-family:var(--mono); font-weight:600; margin-top:4px; }
 </style>
 </head>
 
@@ -270,12 +294,11 @@ table.dt tr:hover td { background:var(--bg3); }
   </div>
   <div class="nav-section">Navigation</div>
   <div class="nav-item active" onclick="nav('regime')">    <span class="ico">◈</span> Regime State</div>
-  <div class="nav-item" onclick="nav('curve')">            <span class="ico">⌇</span> Curve Chain</div>
-  <div class="nav-item" onclick="nav('structures')">       <span class="ico">⊞</span> Structures</div>
   <div class="nav-item" onclick="nav('seasonality')">      <span class="ico">⟳</span> Seasonality</div>
+  <div class="nav-item" onclick="nav('structures')">       <span class="ico">⊞</span> Generic</div>
   <div class="nav-item" onclick="nav('signals')">          <span class="ico">◎</span> Trade Signals</div>
   <div class="nav-item" onclick="nav('analogs')">          <span class="ico">⌘</span> Analogs</div>
-  <div class="nav-item" onclick="nav('expectancy')">       <span class="ico">∑</span> Expectancy</div>
+
   <button id="reload-btn" onclick="reloadData()">⟳ Refresh Data</button>
   <div class="sidebar-footer">
     <div id="sb-loaded">—</div>
@@ -307,25 +330,54 @@ table.dt tr:hover td { background:var(--bg3); }
       <div id="vix-spx-tooltip"></div>
     </div>
   </div>
-</section>
 
-<!-- ═══ CURVE ═══ -->
-<section class="section" id="sec-curve">
-  <div class="section-header"><div class="section-title">VIX Futures Curve</div></div>
+  <!-- ═══ Forward Curve charts inserted into Regime State ═══ -->
+  <div class="section-header" style="margin-top:24px">
+    <div class="section-title">Forward Curve</div>
+  </div>
+
   <div class="grid g2" style="margin-bottom:14px">
     <div class="card accent-border">
-      <div class="card-title">Current Chain</div>
-      <div class="chart-wrap" style="height:260px"><canvas id="chart-curve-now"></canvas></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Current Chain</div>
+        <div class="chart-inline-legend" id="curve-now-legend"></div>
+      </div>
+      <div class="chart-wrap" style="height:280px;position:relative"><canvas id="chart-curve-now"></canvas></div>
     </div>
-    <div class="card">
-      <div class="card-title">Chain Table</div>
-      <div class="tbl-wrap"><table class="dt" id="chain-table"><thead><tr><th>Generic</th><th>Settle</th><th>DTE</th><th>Ticker</th><th>Sprd</th></tr></thead><tbody></tbody></table></div>
+    <div class="card accent-border">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Spread</div>
+        <div class="chart-inline-legend" id="legend-curve-spread"></div>
+      </div>
+      <div class="chart-wrap" style="height:280px"><canvas id="chart-curve-spread"></canvas></div>
     </div>
   </div>
-  <div class="card">
-    <div class="card-title">G1–G5 History (252d)</div>
-    <div class="chart-wrap" style="height:240px"><canvas id="chart-curve-hist"></canvas></div>
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card accent-border">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Fly</div>
+        <div class="chart-inline-legend" id="legend-curve-fly"></div>
+      </div>
+      <div class="chart-wrap" style="height:200px"><canvas id="chart-curve-fly"></canvas></div>
+    </div>
+    <div class="card accent-border">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Ratio 1:2</div>
+        <div class="chart-inline-legend" id="legend-curve-ratio12"></div>
+      </div>
+      <div class="chart-wrap" style="height:200px"><canvas id="chart-curve-ratio12"></canvas></div>
+    </div>
   </div>
+  <div class="grid g2" style="margin-bottom:14px">
+    <div class="card accent-border">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <div class="card-title" style="margin-bottom:0">Ratio 2:3</div>
+        <div class="chart-inline-legend" id="legend-curve-ratio23"></div>
+      </div>
+      <div class="chart-wrap" style="height:200px"><canvas id="chart-curve-ratio23"></canvas></div>
+    </div>
+  </div>
+
 </section>
 
 <!-- ═══ STRUCTURES ═══ -->
@@ -333,30 +385,26 @@ table.dt tr:hover td { background:var(--bg3); }
   <div class="section-header"><div class="section-title">Structure Scanner</div></div>
   <div class="sort-bar">
     <span class="sort-bar label">Sort by</span>
-    <button class="sort-btn active" onclick="sortStructures('pct_3y','desc')">Pct 3y ↓</button>
-    <button class="sort-btn" onclick="sortStructures('pct_3y','asc')">Pct 3y ↑</button>
-    <button class="sort-btn" onclick="sortStructures('pct_seasonal_month','desc')">Seasonal Bias</button>
-    <button class="sort-btn" onclick="sortStructures('zscore_3y','desc')">Z-Score</button>
-    <button class="sort-btn" onclick="sortStructures('roc_1d','asc')">ROC 1d</button>
-    <button class="sort-btn" onclick="sortStructures('zscore_3y','asc')">Cheapest</button>
+    <button class="sort-btn active" data-col="pct_3y" data-dir="desc" onclick="sortStructures('pct_3y','desc')">Pct 3y ↓</button>
+    <button class="sort-btn" data-col="pct_1y" data-dir="desc" onclick="sortStructures('pct_1y','desc')">Pct 1y</button>
+    <button class="sort-btn" data-col="pct_dte_bucket" data-dir="desc" onclick="sortStructures('pct_dte_bucket','desc')">DTE Pct</button>
+    <button class="sort-btn" data-col="pct_seasonal_month" data-dir="desc" onclick="sortStructures('pct_seasonal_month','desc')">Seasonal Bias</button>
+    <button class="sort-btn" data-col="roc_5d" data-dir="desc" onclick="sortStructures('roc_5d','desc')">ROC 5d</button>
     <input class="filter-input" type="text" id="struct-filter" placeholder="Filter name…" oninput="renderStructureTable()">
   </div>
   <div class="tbl-wrap" style="max-height:none">
     <table class="dt" id="struct-table">
       <thead><tr>
-        <th onclick="sortStructures('name','asc')">Structure</th>
-        <th onclick="sortStructures('value','desc')">Value</th>
-        <th onclick="sortStructures('pct_1y','desc')">Pct 1y</th>
-        <th onclick="sortStructures('pct_3y','desc')">Pct 3y</th>
-        <th onclick="sortStructures('pct_5y','desc')">Pct 5y</th>
-        <th onclick="sortStructures('zscore_3y','desc')">Z 3y</th>
-        <th onclick="sortStructures('roc_1d','desc')">ROC 1d</th>
-        <th onclick="sortStructures('roc_5d','desc')">ROC 5d</th>
-        <th onclick="sortStructures('pct_seasonal_month','desc')">Seas. Month</th>
-        <th onclick="sortStructures('pct_dte_bucket','desc')">DTE Pct</th>
-        <th onclick="sortStructures('pct_seasonal_joint','desc')">Joint</th>
-        <th>Richness</th>
-        <th>3y Bar</th>
+        <th data-col="name" onclick="sortStructures('name','asc')">Structure</th>
+        <th data-col="value" onclick="sortStructures('value','desc')">Value</th>
+        <th data-col="pct_1y" onclick="sortStructures('pct_1y','desc')">Pct 1y</th>
+        <th data-col="pct_3y" onclick="sortStructures('pct_3y','desc')">Pct 3y</th>
+        <th data-col="pct_5y" onclick="sortStructures('pct_5y','desc')">Pct 5y</th>
+        <th data-col="roc_5d" onclick="sortStructures('roc_5d','desc')">ROC 5d</th>
+        <th data-col="pct_seasonal_month" onclick="sortStructures('pct_seasonal_month','desc')">Seas. Month <span class="info-icon">ⓘ<span class="tip-text">Percentile of current value vs same structure + same calendar month in history. Answers: is this level normal for this time of year?</span></span></th>
+        <th data-col="pct_dte_bucket" onclick="sortStructures('pct_dte_bucket','desc')">DTE Pct <span class="info-icon">ⓘ<span class="tip-text">Percentile of current value vs same structure + same DTE bucket. Buckets: expiry_zone (≤5d), roll_pressure (6-12d), front_standard (13-25d), long_dated (>25d).</span></span></th>
+        <th data-col="pct_seasonal_joint" onclick="sortStructures('pct_seasonal_joint','desc')">Joint <span class="info-icon">ⓘ<span class="tip-text">The most granular filter: percentile of current value vs same structure + same month + same DTE bucket. Strips out both seasonal and expiry effects.</span></span></th>
+        <th>DTE Bar</th>
       </tr></thead>
       <tbody id="struct-tbody"></tbody>
     </table>
@@ -392,6 +440,23 @@ table.dt tr:hover td { background:var(--bg3); }
 <!-- ═══ SIGNALS ═══ -->
 <section class="section" id="sec-signals">
   <div class="section-header"><div class="section-title">Trade Signals</div></div>
+
+  <!-- ═══ STRUCTURES TRADING RADAR ═══ -->
+  <div style="margin-bottom:16px" class="card">
+    <div class="card-title">Structures Trading Radar — Decision Matrix</div>
+    <div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <span style="font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em">Filter Direction:</span>
+      <button class="sort-btn active" id="radar-dir-all" onclick="radarFilter='ALL';renderTradingRadar()">All</button>
+      <button class="sort-btn" id="radar-dir-long" onclick="radarFilter='LONG';renderTradingRadar()">↑ LONG</button>
+      <button class="sort-btn" id="radar-dir-short" onclick="radarFilter='SHORT';renderTradingRadar()">↓ SHORT</button>
+      <span style="font-size:10px;color:var(--muted);font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;margin-left:12px">Sort:</span>
+      <button class="sort-btn active" id="radar-sort-opp" onclick="radarSort='opp';renderTradingRadar()">Opportunity ↓</button>
+      <button class="sort-btn" id="radar-sort-hit" onclick="radarSort='hit';renderTradingRadar()">Hit Rate ↓</button>
+      <button class="sort-btn" id="radar-sort-move" onclick="radarSort='move';renderTradingRadar()">Exp. Move</button>
+    </div>
+    <div class="radar-grid" id="radar-grid"></div>
+  </div>
+
   <div class="sort-bar">
     <span class="sort-bar label">Sort by</span>
     <button class="sort-btn active" onclick="sortSignals('composite_signal','desc')">Composite ↓</button>
@@ -413,70 +478,78 @@ table.dt tr:hover td { background:var(--bg3); }
       <tbody id="signals-tbody"></tbody>
     </table>
   </div>
-  <div style="margin-top:16px" class="card">
-    <div class="card-title">Analog-Weighted Expectancy</div>
-    <div class="tbl-wrap">
-      <table class="dt" id="analog-exp-table">
-        <thead><tr><th>Metric</th><th>Window</th><th>Wtd Mean</th><th>Hit%</th><th>Direction</th></tr></thead>
-        <tbody id="analog-exp-tbody"></tbody>
-      </table>
-    </div>
-  </div>
 </section>
 
 <!-- ═══ ANALOGS ═══ -->
 <section class="section" id="sec-analogs">
-  <div class="section-header"><div class="section-title">Historical Analogs</div><div id="resonance-badge"></div></div>
-  <div class="grid g12" style="margin-bottom:14px">
-    <div class="card">
-      <div class="card-title">Top Analogs</div>
-      <div class="tbl-wrap">
-        <table class="dt" id="analogs-table">
-          <thead><tr><th>#</th><th>Date</th><th>Score</th><th>Curve</th><th>SPX</th><th>VIX</th><th>SPX5d</th><th>Sprd5d</th><th>Fly5d</th><th>SPX21d</th></tr></thead>
-          <tbody id="analogs-tbody"></tbody>
-        </table>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title">Feature Group Contributions</div>
-      <div class="chart-wrap" style="height:260px"><canvas id="chart-contrib"></canvas></div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-title">Forward Expectancy from Analogs (5d / 10d / 21d)</div>
-    <div class="chart-wrap" style="height:220px"><canvas id="chart-analog-fwd"></canvas></div>
-  </div>
-</section>
+  <div class="section-header" style="position:relative">
+    <div class="section-title">Historical Analogs — VIX Structure Focus <span class="info-icon" style="cursor:pointer;opacity:0.5;font-size:13px" onclick="event.stopPropagation();document.getElementById('analog-info-panel').classList.toggle('visible')">ⓘ</span></div>
+    <div id="resonance-badge"></div>
+    <div class="analog-info-panel" id="analog-info-panel" onclick="event.stopPropagation()">
+      <h4>🔍 What Is the Analog Engine?</h4>
+      <p>This tab answers the question: <span class="highlight">"When has the VIX term structure looked like this before, and what happened next?"</span></p>
+      <p>It takes today's <strong>complete market fingerprint</strong> — curve shape, spread/fly values, VIX level, SPX trend, and calendar — and searches 3+ years of history to find the <span class="highlight">most structurally similar past dates</span>.</p>
 
-<!-- ═══ EXPECTANCY ═══ -->
-<section class="section" id="sec-expectancy">
-  <div class="section-header"><div class="section-title">Conditional Expectancy Detail</div></div>
-  <div class="sort-bar">
-    <label class="sort-bar label">Structure</label>
-    <select id="exp-struct-select" class="filter-input" onchange="renderExpDetail()" style="width:220px"></select>
-    <label class="sort-bar label">Window</label>
-    <button class="sort-btn active" id="exp-w5"  onclick="setExpWindow(5)">5d</button>
-    <button class="sort-btn"        id="exp-w10" onclick="setExpWindow(10)">10d</button>
-    <button class="sort-btn"        id="exp-w21" onclick="setExpWindow(21)">21d</button>
-  </div>
-  <div class="grid g2" style="margin-bottom:14px">
-    <div class="card">
-      <div class="card-title">Condition Layers</div>
-      <div class="tbl-wrap">
-        <table class="dt" id="exp-table">
-          <thead><tr><th>Condition</th><th>Value</th><th>N</th><th>Mean</th><th>Hit%</th><th>P25</th><th>P75</th><th>Conf</th><th>Spec</th></tr></thead>
-          <tbody id="exp-tbody"></tbody>
-        </table>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title">Mean Move Distribution by Condition</div>
-      <div class="chart-wrap" style="height:280px"><canvas id="chart-exp-bar"></canvas></div>
+      <h4>📊 Top Analog Table</h4>
+      <p>Shows the 15 closest historical matches. Each row is a past date where the VIX curve + equity/vol environment closely resembled today. The columns show what happened <strong>5, 10, and 21 trading days</strong> after that analog date:</p>
+      <p>• <code>FRONT SPREAD G1G2</code> = change in contango/backwardation steepness (G2−G1, ×100)<br>
+         • <code>FRONT FLY G1G2G3</code> = change in curve convexity (G1−2×G2+G3, ×100)<br>
+         • <code>FRONT RATIO 1:2 G1G2G3</code> = change in 1:2 ratio spread (G1−3×G2+2×G3, ×100)<br>
+         • Other ratio spreads (RATIO_23 etc.) follow the same pattern with different weights (+2,−5,+3 for 2:3)</p>
+      <p><span class="highlight">Green</span> = structure widened/increased. <span class="highlight">Red</span> = structure narrowed/decreased.</p>
+
+      <h4>📈 Forward Guidance Charts</h4>
+      <p>Three charts showing the <strong>aggregated analog-weighted expectancy</strong> for each structure across 5d → 10d → 21d windows. Each bar shows:</p>
+      <p>• Bar height = <strong>weighted mean change</strong> (weighted by analog similarity score)<br>
+         • Dashed line = <strong>±1 standard deviation</strong> (dispersion of outcomes)<br>
+         • Colored pill on bar = <strong>direction probability</strong> (↑ = % chance of increase)</p>
+      <p>Use the toggle buttons to focus on one structure, or view all three side by side.</p>
+
+      <p style="margin-top:6px;color:var(--muted);font-size:10px">Tip: Toggle buttons to filter guidance charts by structure type.</p>
     </div>
   </div>
+  <!-- ═══ FORWARD GUIDANCE CHARTS: VIX STRUCTURES ═══ -->
   <div class="card">
-    <div class="card-title">Structure History + Percentile Band</div>
-    <div class="chart-wrap" style="height:220px"><canvas id="chart-struct-hist"></canvas></div>
+    <div class="card-title">Forward Guidance — VIX Structure Expected Behaviour (5d / 10d / 21d)</div>
+    <div style="display:flex; gap:10px; margin-bottom:10px; flex-wrap:wrap">
+      <button class="tab-btn active" id="fg-btn-all" onclick="switchFwdGuidance('all')" style="padding:4px 12px;font-size:11px;border-radius:3px;border:1px solid var(--border);background:var(--bg2);color:var(--text);cursor:pointer">All Structures</button>
+      <button class="tab-btn" id="fg-btn-spread" onclick="switchFwdGuidance('spread')" style="padding:4px 12px;font-size:11px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer">SPREAD</button>
+      <button class="tab-btn" id="fg-btn-fly" onclick="switchFwdGuidance('fly')" style="padding:4px 12px;font-size:11px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer">FLY</button>
+      <button class="tab-btn" id="fg-btn-ratio" onclick="switchFwdGuidance('ratio')" style="padding:4px 12px;font-size:11px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer">RATIO 1:2 G1G2G3</button>
+    </div>
+    <div class="chart-grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+      <div class="chart-wrap" style="height:260px"><canvas id="chart-fwd-spread"></canvas></div>
+      <div class="chart-wrap" style="height:260px"><canvas id="chart-fwd-fly"></canvas></div>
+      <div class="chart-wrap" style="height:260px"><canvas id="chart-fwd-ratio"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ═══ TOP ANALOGS TABLE ═══ -->
+  <div class="card" style="margin-top:14px">
+    <div class="card-title">Top Analogs — VIX Structure Forward Changes</div>
+    <div class="tbl-wrap" style="overflow-x:auto">
+      <table class="dt" id="analogs-table" style="white-space:nowrap">
+        <thead>
+          <tr>
+            <th rowspan="2">#</th>
+            <th rowspan="2">Date</th>
+            <th rowspan="2">Score</th>
+            <th rowspan="2">Curve</th>
+            <th rowspan="2">SPX</th>
+            <th rowspan="2">VIX</th>
+            <th colspan="3">FRONT SPREAD G1G2</th>
+            <th colspan="3">FRONT FLY G1G2G3</th>
+            <th colspan="3">FRONT RATIO 1:2 G1G2G3</th>
+          </tr>
+          <tr>
+            <th>5d</th><th>10d</th><th>21d</th>
+            <th>5d</th><th>10d</th><th>21d</th>
+            <th>5d</th><th>10d</th><th>21d</th>
+          </tr>
+        </thead>
+        <tbody id="analogs-tbody"></tbody>
+      </table>
+    </div>
   </div>
 </section>
 
@@ -495,8 +568,9 @@ let seasTypeFilter = 'ALL';
 let seasSortMode = 'default';
 let seasYearVisibility = {};
 let seasYearOrder = [];
-let seasVisibilityMode = 'selected';
-let expWindow    = 5;
+let seasVisibilityMode = 'resonant';
+let radarFilter = 'ALL';
+let radarSort = 'opp';
 let charts       = {};
 
 // ═══════════════════════════════════════════════════════
@@ -548,7 +622,7 @@ function renderAll() {
   renderSeasonality();
   renderSignals();
   renderAnalogs();
-  renderExpectancy();
+
 }
 
 // ═══════════════════════════════════════════════════════
@@ -685,16 +759,88 @@ function renderRegime() {
         y: {
           position: 'left',
           ticks: { font: { size: 9 } },
-          grid: { color: '#1e2d4560' }
+          grid: { color: '#1e2d4560' },
+
         },
         y2: {
           position: 'right',
           ticks: { font: { size: 9 } },
-          grid: { display: false }
+          grid: { display: false },
+
         }
       }
     },
-    plugins: [{
+    plugins: [
+    {
+      id: 'latestValueLabels',
+      afterDraw(chart) {
+        const { ctx, chartArea, scales } = chart;
+        const lastVix = vixData.filter(v => v != null).slice(-1)[0];
+        const lastSpx = spxData.filter(v => v != null).slice(-1)[0];
+        if (lastVix == null && lastSpx == null) return;
+        
+        const xPad = 4;
+        
+        if (lastVix != null) {
+          const yScale = scales.y;
+          const yPos = yScale.getPixelForValue(lastVix);
+          const label = lastVix.toFixed(1);
+          ctx.font = 'bold 9px Inter, system-ui, sans-serif';
+          const textW = ctx.measureText(label).width;
+          const pad = 5;
+          const bw = textW + pad * 2;
+          const bh = 16;
+          const by = yPos - bh / 2;
+          
+          // Clamp
+          const clampedBy = Math.max(chartArea.top + 1, Math.min(chartArea.bottom - bh - 1, by));
+          const bx = chartArea.left - bw + 4;
+          
+          ctx.save();
+          // Amber pill background (series color)
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.roundRect(bx, clampedBy, bw, bh, 4);
+          ctx.fill();
+          // Dark text
+          ctx.fillStyle = '#0d1220';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, bx + bw / 2, clampedBy + bh / 2);
+          ctx.restore();
+        }
+        
+        if (lastSpx != null) {
+          const y2Scale = scales.y2;
+          const yPos2 = y2Scale.getPixelForValue(lastSpx);
+          const label2 = lastSpx.toFixed(0);
+          ctx.font = 'bold 9px Inter, system-ui, sans-serif';
+          const textW2 = ctx.measureText(label2).width;
+          const pad = 5;
+          const bw2 = textW2 + pad * 2;
+          const bh2 = 16;
+          const by2 = yPos2 - bh2 / 2;
+          
+          // Clamp
+          const clampedBy2 = Math.max(chartArea.top + 1, Math.min(chartArea.bottom - bh2 - 1, by2));
+          const bx2 = chartArea.right + 2;
+          
+          ctx.save();
+          // Blue pill background (series color)
+          ctx.fillStyle = '#3b82f6';
+          ctx.beginPath();
+          ctx.roundRect(bx2, clampedBy2, bw2, bh2, 4);
+          ctx.fill();
+          // White text
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label2, bx2 + bw2 / 2, clampedBy2 + bh2 / 2);
+          ctx.restore();
+        }
+      }
+    },
+    {
       id: 'crosshair',
       afterDraw(chart) {
         const active = chart.tooltip?._active;
@@ -768,60 +914,298 @@ function renderRegime() {
 // ═══════════════════════════════════════════════════════
 // CURVE
 // ═══════════════════════════════════════════════════════
+
+const MONTH_NAMES = {F:'Jan',G:'Feb',H:'Mar',J:'Apr',K:'May',M:'Jun',N:'Jul',Q:'Aug',U:'Sep',V:'Oct',X:'Nov',Z:'Dec'};
+
+function tickerToLabel(ticker) {
+  if (!ticker) return '';
+  // Handle both "UXM25 Index" and "M25" formats
+  let code = ticker.trim();
+  // Extract letter+2digits pattern
+  const m = code.match(/[A-Z](\d{2})/);
+  if (m) {
+    // Find the letter before the digits
+    const idx = code.indexOf(m[0]);
+    const letter = code[idx];
+    const yr = m[1];
+    const mn = MONTH_NAMES[letter] || letter;
+    return mn + yr;
+  }
+  // Fallback: just use first char as letter, rest as year
+  const l = code[0];
+  const y = code.slice(1, 3);
+  const mn = MONTH_NAMES[l] || l;
+  return mn + y;
+}
+
 function renderCurve() {
-  const ch = D.chain;
+  const ch = D.chain.slice(0, 7);
+
+  // Current chain chart with value labels and month-code x-axis
+  const nowLabels = ch.map(c => tickerToLabel(c.ticker));
+  const nowValues = ch.map(c => c.settle);
+
+  // Plugin to draw static pill-shaped value labels on the chart
+  const labelPlugin = {
+    id: 'curveValueLabels',
+    afterDraw(chart) {
+      const ctx = chart.ctx;
+      const yScale = chart.scales.y;
+      const xScale = chart.scales.x;
+      if (!xScale || !yScale) return;
+      const meta = chart.getDatasetMeta(0);
+      if (!meta || !meta.data) return;
+      const points = meta.data;
+      points.forEach((pt, i) => {
+        const val = nowValues[i];
+        if (val == null) return;
+        const disp = val.toFixed(1);
+        const cx = pt.x;
+        const cy = pt.y;
+        ctx.save();
+        ctx.font = '500 10px monospace';
+        const textW = ctx.measureText(disp).width;
+        const bgW = textW + 10;
+        const bgH = 16;
+        // Try above point first, fallback to below
+        let labelY = cy - bgH - 6;
+        if (labelY < chart.chartArea.top) labelY = cy + 6;
+        const x = cx - bgW / 2;
+        const y = labelY;
+        // Clamp so label doesn't overflow chart area
+        if (y + bgH > chart.chartArea.bottom) { ctx.restore(); return; }
+        // Dark pill background
+        ctx.fillStyle = 'rgba(13,18,32,0.88)';
+        ctx.beginPath();
+        ctx.roundRect(x, y, bgW, bgH, 3);
+        ctx.fill();
+        // Border
+        ctx.strokeStyle = 'rgba(59,130,246,0.4)';
+        ctx.lineWidth = 0.5;
+        ctx.stroke();
+        // Text
+        ctx.fillStyle = '#c8d6e8';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(disp, cx, y + bgH / 2);
+        ctx.restore();
+      });
+    }
+  };
+
+  // Prior day values from curve_history (second-to-last entry)
+  const histLen = D.curve_history.length;
+  const priorDayRow = histLen > 1 ? D.curve_history[histLen - 2] : null;
+  const priorDayValues = ch.map(c => {
+    if (!priorDayRow) return null;
+    const gn = c.generic || `G${ch.indexOf(c) + 1}`;
+    const v = priorDayRow[gn];
+    return v != null ? v : null;
+  });
+
   mkChart('chart-curve-now', {
     type:'line',
-    data:{ labels: ch.map(c=>c.generic),
-      datasets:[{
-        label:'Settle', data: ch.map(c=>c.settle),
-        borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.1)',
-        borderWidth:2, pointRadius:5, pointBackgroundColor:'#3b82f6',
-        fill:true, tension:.3
-      }]
+    data:{ labels: nowLabels,
+      datasets:[
+        {
+          label:'Settle', data: nowValues,
+          borderColor:'#3b82f6', backgroundColor:'rgba(59,130,246,.1)',
+          borderWidth:2, pointRadius:5, pointBackgroundColor:'#3b82f6',
+          fill:true, tension:.3
+        },
+        {
+          label:'Prior Day', data: priorDayValues,
+          borderColor:'#4a6080',
+          borderWidth:3, pointRadius:0,
+          borderDash:[5,3],
+          fill:false, tension:.3
+        }
+      ]
     },
     options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(3)}`}}},
-      scales:{x:{ticks:{font:{size:10}},grid:{color:'#1e2d45'}},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{x:{ticks:{font:{size:9},maxRotation:45},grid:{color:'#1e2d45'}},
               y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
-  });
+  }, labelPlugin);
 
-  const tbody = document.querySelector('#chain-table tbody');
-  const rows = ch.map((c,i) => {
-    const sprd = i > 0 ? (c.settle - ch[i-1].settle).toFixed(3) : '—';
-    const sc   = i > 0 ? (c.settle - ch[i-1].settle > 0 ? 'var(--green)' : 'var(--red)') : '';
-    return `<tr><td style="color:#fff;font-weight:600">${c.generic}</td>
-      <td style="color:#fff">${c.settle?.toFixed(3)}</td>
-      <td>${c.dte}d</td><td style="color:var(--muted)">${c.ticker}</td>
-      <td style="color:${sc}">${sprd}</td></tr>`;
-  });
-  tbody.innerHTML = rows.join('');
+  // Build inline legend for the current chain chart
+  const legendEl = document.getElementById('curve-now-legend');
+  if (legendEl) {
+    legendEl.innerHTML = `
+      <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>Settle</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#4a6080"></div>Prior Day</div>`;
+  }
 
-  const hist = D.curve_history;
-  const gens = ['G1','G2','G3','G4','G5'];
-  const gcols = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6'];
-  mkChart('chart-curve-hist', {
-    type:'line',
-    data:{ labels: hist.map(r=>r.date.slice(5)),
-      datasets: gens.map((g,i)=>({
-        label:g, data:hist.map(r=>r[g]||null),
-        borderColor:gcols[i], borderWidth:1.5, pointRadius:0, tension:.3
-      }))
-    },
-    options:{responsive:true,maintainAspectRatio:false,
-      plugins:{legend:{labels:{font:{size:9},boxWidth:12}}},
-      scales:{x:{ticks:{maxTicksLimit:10,font:{size:9}},grid:{color:'#1e2d45'}},
-              y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
-  });
+  // ── Plugin to draw pill-shaped value labels for the Current line on generic charts ──
+  function buildGenericValueLabelPlugin(labels, values) {
+    return {
+      id: 'genericValueLabels',
+      afterDraw(chart) {
+        const ctx = chart.ctx;
+        const meta = chart.getDatasetMeta(0);
+        if (!meta || !meta.data) return;
+        meta.data.forEach((pt, i) => {
+          const val = values[i];
+          if (val == null) return;
+          const disp = val.toFixed(0);
+          const cx = pt.x;
+          const cy = pt.y;
+          ctx.save();
+          ctx.font = '500 10px monospace';
+          const textW = ctx.measureText(disp).width;
+          const bgW = textW + 10;
+          const bgH = 16;
+          // Try above point first, fallback to below
+          let labelY = cy - bgH - 6;
+          if (labelY < chart.chartArea.top) labelY = cy + 6;
+          const x = cx - bgW / 2;
+          const y = labelY;
+          // Clamp so label doesn't overflow chart area
+          if (y + bgH > chart.chartArea.bottom) { ctx.restore(); return; }
+          ctx.fillStyle = 'rgba(13,18,32,0.88)';
+          ctx.beginPath();
+          ctx.roundRect(x, y, bgW, bgH, 3);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(59,130,246,0.4)';
+          ctx.lineWidth = 0.5;
+          ctx.stroke();
+          ctx.fillStyle = '#c8d6e8';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(disp, cx, y + bgH / 2);
+          ctx.restore();
+        });
+      }
+    };
+  }
+
+  function buildGenericCurveChart(canvasId, structureType) {
+    const entries = [];
+    for (const [key, data] of Object.entries(D.seasonal_all || {})) {
+      if (data.structure_type === structureType) {
+        entries.push([key, data]);
+      }
+    }
+
+    if (entries.length === 0) {
+      mkChart(canvasId, {
+        type:'line',
+        data:{ labels:[], datasets:[] },
+        options:{responsive:true,maintainAspectRatio:false,
+          plugins:{legend:{display:false}},
+          scales:{x:{grid:{color:'#1e2d45'}},y:{grid:{color:'#1e2d45'}}}}
+      });
+      return;
+    }
+
+    // Calculate current month to reorder: start from current month, wrap around
+    const curMonth = currentReportMonth();
+    // Month from entries: entries have numeric month property (1-12)
+    entries.sort((a,b) => a[1].month - b[1].month);
+
+    // Rotate so current month is first
+    const pivotIndex = entries.findIndex(e => e[1].month >= curMonth);
+    const rotated = pivotIndex > 0
+      ? [...entries.slice(pivotIndex), ...entries.slice(0, pivotIndex)]
+      : entries;
+
+    // Take only first 6 months
+    const visible = rotated.slice(0, 6);
+
+    const datasets = [];
+
+    const allYears = new Set();
+    visible.forEach(([, data]) => {
+      Object.keys(data.years).forEach(yr => allYears.add(yr));
+    });
+    const yearsSorted = [...allYears].sort((a,b) => b-a);
+
+    const monthLabels = [];
+    const currData = [];
+    const prevDayData = [];
+
+    visible.forEach(([key, data]) => {
+      monthLabels.push(key.replace(/ (Outright|Spread|1:2|2:3|Fly)$/, ''));
+      const cy = data.current_year || yearsSorted[0];
+      const yrData = data.years[cy];
+      // Data sorted by DTE ascending; first element (smallest DTE) is most recent
+      currData.push(yrData && yrData.value && yrData.value.length ? yrData.value[0] : null);
+      // Second element is previous observation (prior session)
+      prevDayData.push(yrData && yrData.value && yrData.value.length > 1 ? yrData.value[1] : null);
+    });
+
+    datasets.push({
+      label: 'Current',
+      data: currData,
+      borderColor: '#3b82f6',
+      backgroundColor: 'rgba(59,130,246,.1)',
+      borderWidth: 2,
+      pointRadius: 5,
+      pointBackgroundColor: '#3b82f6',
+      fill: false,
+      tension: 0.3
+    });
+
+    datasets.push({
+      label: 'Prior Day',
+      data: prevDayData,
+      borderColor: '#4a6080',
+      borderWidth: 3,
+      pointRadius: 0,
+      borderDash: [5, 3],
+      fill: false,
+      tension: 0.3
+    });
+
+    const valLabelPlugin = buildGenericValueLabelPlugin(monthLabels, currData);
+
+    mkChart(canvasId, {
+      type: 'line',
+      data: { labels: monthLabels, datasets },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: { enabled: false }
+        },
+        scales: {
+          x: { ticks: { font: { size: 9 }, maxRotation: 45 }, grid: { color: '#1e2d45' } },
+          y: { ticks: { font: { size: 9 } }, grid: { color: '#1e2d45' } }
+        }
+      }
+    }, valLabelPlugin);
+
+    // Build inline legend for this chart
+    const legId = canvasId.replace('chart-curve-', 'legend-curve-');
+    const legEl = document.getElementById(legId);
+    if (legEl) {
+      legEl.innerHTML = `
+        <div class="legend-item"><div class="legend-dot" style="background:#3b82f6"></div>Current</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#4a6080"></div>Prior Day</div>`;
+    }
+  }
+
+  // Build the 4 generic structure charts
+  buildGenericCurveChart('chart-curve-spread', 'SPREAD');
+  buildGenericCurveChart('chart-curve-fly', 'FLY');
+  buildGenericCurveChart('chart-curve-ratio12', 'RATIO_12');
+  buildGenericCurveChart('chart-curve-ratio23', 'RATIO_23');
+
 }
 
 // ═══════════════════════════════════════════════════════
 // STRUCTURES
 // ═══════════════════════════════════════════════════════
 function sortStructures(col, dir) {
+  // Toggle direction if clicking the same column
+  if (structSort.col === col) {
+    dir = structSort.dir === 'desc' ? 'asc' : 'desc';
+  }
   structSort = {col, dir};
-  document.querySelectorAll('#sec-structures .sort-btn').forEach(b=>b.classList.remove('active'));
-  event.currentTarget.classList.add('active');
+  // Highlight the matching sort-bar button
+  document.querySelectorAll('#sec-structures .sort-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-col')===col && b.getAttribute('data-dir')===dir);
+  });
   renderStructureTable();
 }
 
@@ -833,42 +1217,54 @@ function renderStructureTable() {
     const va = a[structSort.col]??-9999, vb = b[structSort.col]??-9999;
     return structSort.dir==='desc' ? vb-va : va-vb;
   });
+  // Update column header arrows
+  document.querySelectorAll('#struct-table thead th').forEach(th => {
+    const col = th.getAttribute('data-col');
+    // Remove existing arrow span
+    const arrowSpan = th.querySelector('.sort-arrow');
+    if (arrowSpan) arrowSpan.remove();
+    if (col === structSort.col) {
+      const arrow = document.createElement('span');
+      arrow.className = 'sort-arrow';
+      arrow.textContent = structSort.dir === 'desc' ? ' ▼' : ' ▲';
+      th.appendChild(arrow);
+    }
+  });
   const tbody = document.getElementById('struct-tbody');
   tbody.innerHTML = data.map(s=>{
-    const rc = richnessColour(s.richness);
+    const pct1  = s.pct_1y??0;
     const pct3  = s.pct_3y??0;
-    const barW  = Math.round(pct3);
-    const barC  = pct3>=80?'#ef4444': pct3<=20?'#3b82f6':'#10b981';
+    const dtePct = s.pct_dte_bucket??0;
+    const barW  = Math.round(dtePct);
+    const barC  = dtePct>=80?'#ef4444': dtePct<=20?'#3b82f6':'#10b981';
     const flag  = (pct3>=90||pct3<=10) ? ' <span style="color:#f59e0b">◄</span>' : '';
+    const flag1y = (pct1>=90||pct1<=10) ? ' <span style="color:#f59e0b">◄</span>' : '';
     return `<tr>
       <td style="color:#fff;font-weight:500">${s.name}</td>
-      <td>${fmt(s.value,3,true)}</td>
-      <td>${fmt(s.pct_1y,1)}</td>
-      <td>${fmt(s.pct_3y,1)}${flag}</td>
-      <td>${fmt(s.pct_5y,1)}</td>
-      <td style="color:${(s.zscore_3y||0)>0?'var(--green)':'var(--red)'}">${fmt(s.zscore_3y,2,true)}</td>
-      <td style="color:${(s.roc_1d||0)>0?'var(--green)':'var(--red)'}">${fmt(s.roc_1d,3,true)}</td>
-      <td style="color:${(s.roc_5d||0)>0?'var(--green)':'var(--red)'}">${fmt(s.roc_5d,3,true)}</td>
-      <td>${fmt(s.pct_seasonal_month,1)}</td>
-      <td>${fmt(s.pct_dte_bucket,1)}</td>
-      <td>${fmt(s.pct_seasonal_joint,1)}</td>
-      <td><span style="background:${rc}20;color:${rc};border:1px solid ${rc}50;border-radius:3px;padding:1px 6px;font-size:10px;font-family:var(--mono)">${s.richness||'—'}</span></td>
+      <td>${fmt(s.value,1,true)}</td>
+      <td>${fmt(s.pct_1y,0)}${flag1y}</td>
+      <td>${fmt(s.pct_3y,0)}${flag}</td>
+      <td>${fmt(s.pct_5y,0)}</td>
+      <td style="color:${(s.roc_5d||0)>0?'var(--green)':'var(--red)'}">${fmt(s.roc_5d,1,true)}</td>
+      <td>${fmt(s.pct_seasonal_month,0)}</td>
+      <td>${fmt(s.pct_dte_bucket,0)}</td>
+      <td>${fmt(s.pct_seasonal_joint,0)}</td>
       <td><div class="pct-bar"><div class="pct-bar-fill" style="width:${barW}%;background:${barC}"></div></div></td>
     </tr>`;
   }).join('');
 }
 
-function richnessColour(r) {
-  return {very_rich:'#ef4444',rich:'#fb923c',neutral:'#6b7280',cheap:'#3b82f6',very_cheap:'#2563eb'}[r]||'#4a6080';
-}
-
 // ═══════════════════════════════════════════════════════
 // SEASONALITY
 // ═══════════════════════════════════════════════════════
-const YEAR_COLOURS = ['#3b82f6','#10b981','#f59e0b','#8b5cf6','#06b6d4','#f43f5e'];
+const YEAR_COLOURS = ['#3b82f6','#10b981','#a855f7','#eab308','#f97316','#f43f5e'];
 const DIM_ALPHA    = 0.28;
 
 function seasonYearColor(year) {
+  // Assign distinct, well-separated colors to specific years
+  if (String(year) === '2025') return '#a855f7';   // purple
+  if (String(year) === '2024') return '#eab308';   // yellow/amber
+  // 2021 excluded (2022 onward only)
   const idx = Math.max(0, seasYearOrder.indexOf(String(year)));
   return YEAR_COLOURS[idx % YEAR_COLOURS.length];
 }
@@ -925,7 +1321,7 @@ function renderYearController(entries) {
   el.innerHTML = `
     <span class="sort-bar label">Years</span>
     <button class="sort-btn ${seasVisibilityMode === 'selected' ? 'active' : ''}" onclick="seasViewMode('selected')">Selected Years</button>
-    <button class="sort-btn ${seasVisibilityMode === 'resonant' ? 'active' : ''}" onclick="seasViewMode('resonant')">Best Match Only</button>
+    <button class="sort-btn ${seasVisibilityMode === 'resonant' ? 'active' : ''}" onclick="seasViewMode('resonant')">Most Resonating Seasonality</button>
     ${years.map((yr, i) => {
       const col = seasonYearColor(yr);
       const checked = seasYearVisibility[yr] ? 'checked' : '';
@@ -981,18 +1377,277 @@ function renderSeasonality() {
   container.innerHTML = entries.map(([key, data]) => buildSeasonChart(key, data, resonant, structLookup)).join('');
 
   container.querySelectorAll('canvas').forEach(canvas => {
-    const chartData = JSON.parse(canvas.getAttribute('data-chart'));
-    mkChart(canvas.id, chartData);
-    const chart = charts[canvas.id];
-    if (chart) {
-      chart.data.datasets.forEach((ds, idx) => {
-        const visible = seasVisibilityMode === 'resonant'
-          ? String(ds.year) === String(ds.bestResonanceYear || ds.currentYear)
-          : seasYearVisibility[ds.year] !== false;
-        chart.setDatasetVisibility(idx, visible);
-      });
-      chart.update();
+    const datasets   = JSON.parse(canvas.getAttribute('data-datasets'));
+    const decimalPlaces = parseInt(canvas.getAttribute('data-decimal')) || 1;
+    const chartId = canvas.id;
+
+    // Create ONE custom tooltip div per chart (parent already checked)
+    const wrap = canvas.parentElement;
+    let ttEl = wrap.querySelector('.seas-tt');
+    if (!ttEl) {
+      ttEl = document.createElement('div');
+      ttEl.className = 'seas-tt';
+      ttEl.style.cssText = 'position:absolute;pointer-events:none;background:rgba(13,18,32,0.92);border:1px solid rgba(255,255,255,0.08);border-radius:5px;padding:6px 10px;font-family:monospace;font-size:10px;color:#e2e8f0;white-space:nowrap;z-index:50;backdrop-filter:blur(4px);display:none;line-height:1.6;min-width:100px;';
+      wrap.appendChild(ttEl);
     }
+
+    // Track hover state to avoid redundant draws
+    let lastIdx = -1;
+    let rafId = null;
+
+    // Shared crosshair x-position for plugin
+    let crosshairX = null;
+
+    // Read per-chart DTE bounds so x-axis stays fixed regardless of year visibility
+    const chartMaxDte = parseInt(canvas.getAttribute('data-max-dte')) || 250;
+    const chartMinDte = 5;
+
+    // Latest current-year value to display as y-axis annotation
+    const latestValStr = canvas.getAttribute('data-latest-val');
+    const latestVal = latestValStr && latestValStr !== '' ? parseFloat(latestValStr) : null;
+
+    const chartConfig = {
+      type: 'line',
+      data: { datasets },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{
+          legend:{ display:false },
+          tooltip:{ enabled:false }
+        },
+        scales:{
+          x:{type:'linear', reverse:true, min:chartMinDte, max:chartMaxDte,
+             ticks:{maxTicksLimit:8, font:{size:9}}, grid:{color:'#1e2d4540'},
+             title:{display:true, text:'← DTE', font:{size:9}, color:'#4a6080'}},
+          y:{ticks:{font:{size:9}}, grid:{color:'#1e2d4540'}}
+        }
+      },
+      plugins: [{
+        id: 'seasCurrentValLabel',
+        afterDraw(chart) {
+          if (latestVal === null) return;
+          const ctx = chart.ctx;
+          const yScale = chart.scales.y;
+          const xScale = chart.scales.x;
+          if (!yScale || !xScale) return;
+          const yPos = yScale.getPixelForValue(latestVal);
+          // Clamp yPos within chart area so label doesn't clip
+          const clampedY = Math.max(chart.chartArea.top + 7, Math.min(chart.chartArea.bottom - 7, yPos));
+          const axisX = xScale.left;
+          // Draw a small blue bg pill label sitting on the y-axis line
+          const label = latestVal.toFixed(0);
+          ctx.save();
+          ctx.font = 'bold 10px monospace';
+          const textW = ctx.measureText(label).width;
+          const padX = 5;
+          const bgW = textW + padX * 2;
+          const bgH = 14;
+          // Position: bg right-edge touches the axis line, centered vertically on the y-value
+          const lblX = axisX - bgW;
+          const lblY = clampedY - bgH / 2;
+          // Rounded blue bg pill
+          ctx.fillStyle = '#3b82f6';
+          ctx.beginPath();
+          ctx.roundRect(lblX, lblY, bgW, bgH, 3);
+          ctx.fill();
+          // White text centered in pill
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, lblX + bgW / 2, lblY + bgH / 2);
+          ctx.restore();
+        }
+      }, {
+        id: 'seasCrosshair',
+        afterDraw(chart) {
+          if (crosshairX === null) return;
+          const ctx = chart.ctx;
+          const top = chart.chartArea.top;
+          const bottom = chart.chartArea.bottom;
+          // --- Thicker dashed crosshair line ---
+          ctx.save();
+          ctx.beginPath();
+          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = 'rgba(200,214,232,0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.moveTo(crosshairX, top);
+          ctx.lineTo(crosshairX, bottom);
+          ctx.stroke();
+          ctx.restore();
+
+          // --- Highlighted markers on each visible dataset at crosshair ---
+          chart.data.datasets.forEach((ds, idx) => {
+            const meta = chart.getDatasetMeta(idx);
+            if (!meta || meta.hidden) return;
+            const data = ds.data;
+            if (!data || !data.length) return;
+            // Find the point in this dataset with x closest to crosshairX
+            let bestPt = null;
+            let bestDist = Infinity;
+            for (const pt of data) {
+              if (pt && pt.x != null) {
+                const px = chart.scales.x.getPixelForValue(pt.x);
+                const dist = Math.abs(px - crosshairX);
+                if (dist < bestDist) {
+                  bestDist = dist;
+                  bestPt = pt;
+                }
+              }
+            }
+            // Skip if no nearby point (no bubble for missing series)
+            if (!bestPt || bestDist > 20) return;
+            const px = chart.scales.x.getPixelForValue(bestPt.x);
+            const py = chart.scales.y.getPixelForValue(bestPt.y);
+            const color = typeof ds.borderColor === 'string' ? ds.borderColor : '#3b82f6';
+            const isCurrent = String(ds.year) === String(ds.currentYear);
+            const radius = isCurrent ? 4.5 : 3;
+            ctx.save();
+            // Clean hollow circle: colored stroke only, no glow/glare/shade
+            ctx.beginPath();
+            ctx.arc(px, py, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.restore();
+          });
+        }
+      }]
+    };
+
+    mkChart(chartId, chartConfig);
+    const chart = charts[chartId];
+    if (!chart) return;
+
+    // Set initial visibility
+    chart.data.datasets.forEach((ds, idx) => {
+      const visible = seasVisibilityMode === 'resonant'
+        ? String(ds.year) === String(ds.currentYear) || String(ds.year) === String(ds.bestResonanceYear)
+        : seasYearVisibility[ds.year] !== false;
+      chart.setDatasetVisibility(idx, visible);
+    });
+    chart.update();
+
+    // --- Custom mousemove handler (one tooltip, no built-in hover lag) ---
+    canvas.addEventListener('mousemove', (e) => {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        const rect = canvas.getBoundingClientRect();
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        // Use the scale to get DTE value from pixel X
+        const xScale = chart.scales.x;
+        if (!xScale) return;
+        const dteAtCursor = xScale.getValueForPixel(mouseX);
+
+        // Find the nearest DTE point across ALL visible datasets (not just blue line)
+        // so hover works even where the latest year series has gaps
+        let bestDist = Infinity;
+        let dteVal = null;
+
+        chart.data.datasets.forEach((ds, idx) => {
+          const meta = chart.getDatasetMeta(idx);
+          if (!meta || meta.hidden) return;
+          const data = ds.data;
+          if (!data || !data.length) return;
+          for (const pt of data) {
+            if (pt && pt.x != null) {
+              const dist = Math.abs(pt.x - dteAtCursor);
+              if (dist < bestDist) {
+                bestDist = dist;
+                dteVal = pt.x;
+              }
+            }
+          }
+        });
+
+        if (dteVal === null || bestDist > 30) {
+          ttEl.style.display = 'none';
+          if (crosshairX !== null) {
+            crosshairX = null;
+            chart.draw();
+          }
+          return;
+        }
+
+        // Only redraw if DTE changed
+        if (dteVal === lastIdx) return;
+        lastIdx = dteVal;
+
+        // Build tooltip HTML — lookup values by matching DTE across all visible datasets
+        const chartName = canvas.getAttribute('data-chartname') || '';
+        let html = `<div style="font-size:10px;color:#e2e8f0;font-weight:600;margin-bottom:3px">${chartName}</div>
+  <div style="font-size:9px;color:#94a3b8;margin-bottom:4px">DTE: ${dteVal}</div>`;
+        chart.data.datasets.forEach((ds, idx) => {
+          const meta = chart.getDatasetMeta(idx);
+          if (!meta || meta.hidden) return;
+          // Find the data point in this dataset with matching DTE value
+          let yVal = null;
+          if (ds.data) {
+            for (const pt of ds.data) {
+              if (pt && pt.x != null && Math.abs(pt.x - dteVal) < 0.5) {
+                yVal = pt.y;
+                break;
+              }
+            }
+          }
+          if (yVal == null) return;
+          const color = typeof ds.borderColor === 'string' ? ds.borderColor : '#3b82f6';
+          let label = ds.label || '';
+          label = label.replace(' ← current', ' (current)');
+          label = label.replace(' ← resonant', ' (resonant)');
+          html += `<div style="display:flex;align-items:center;gap:5px">
+            <span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${color};flex-shrink:0"></span>
+            <span style="color:#94a3b8">${label}</span>
+            <span style="color:${color};font-weight:600;margin-left:auto">${yVal.toFixed(decimalPlaces)}</span>
+          </div>`;
+        });
+
+        ttEl.innerHTML = html;
+        ttEl.style.display = 'block';
+
+        // Position tooltip fully outside the canvas area (visible chart region)
+        const tipW = Math.min(ttEl.offsetWidth || 160, 250);
+        const tipH = ttEl.offsetHeight || 70;
+        const caTop  = chart.chartArea.top;
+        const caBot  = chart.chartArea.bottom;
+        const caMid  = (caTop + caBot) / 2;
+        const margin = 30;
+        let tx = mouseX + 12;
+        let ty;
+        if (mouseY < caMid) {
+          // Upper half → below chart area + generous margin
+          ty = Math.max(mouseY + 20, caBot + margin);
+          if (ty + tipH > rect.height) ty = Math.min(caTop - tipH - margin, mouseY - tipH - 10);
+        } else {
+          // Lower half → above chart area + generous margin
+          ty = Math.min(mouseY - tipH - 10, caTop - tipH - margin);
+          if (ty < 0) ty = Math.max(caBot + margin, mouseY + 20);
+        }
+        // Keep horizontal within bounds
+        if (tx + tipW > rect.width) tx = mouseX - tipW - 12;
+        if (tx < 4) tx = 4;
+        ttEl.style.left = tx + 'px';
+        ttEl.style.top = ty + 'px';
+
+        // Update crosshair position and redraw
+        const pixelX = xScale.getPixelForValue(dteVal);
+        if (crosshairX !== pixelX) {
+          crosshairX = pixelX;
+          chart.draw();
+        }
+      });
+    });
+
+    canvas.addEventListener('mouseleave', () => {
+      ttEl.style.display = 'none';
+      lastIdx = -1;
+      if (crosshairX !== null) {
+        crosshairX = null;
+        chart.draw();
+      }
+    });
   });
 }
 
@@ -1015,10 +1670,9 @@ function buildSeasonChart(key, seasonData, resonantYear, structLookup) {
     const isRes  = yr === mostRes && !isCurr;
     const col    = seasonYearColor(yr);
     const alpha  = isCurr ? 1 : isRes ? 0.75 : DIM_ALPHA;
-    const bw     = isCurr ? 2.5 : isRes ? 1.8 : 1;
 
     const points = ydata.dte.map((d,i)=>({x:d, y: ydata.value[i]}));
-    points.sort((a,b)=>a.x-b.x);
+    // No sort needed — Chart.js linear scale with reverse:true handles display order
 
     datasets.push({
       label: yr + (isCurr ? ' ← current' : isRes ? ' ← resonant' : ''),
@@ -1027,32 +1681,34 @@ function buildSeasonChart(key, seasonData, resonantYear, structLookup) {
       bestResonanceYear: bestOnlyYear,
       data:  points,
       borderColor: isCurr ? '#3b82f6' : isRes ? '#f59e0b' : withAlpha(col, alpha),
-      borderWidth: bw,
-      borderDash:  isCurr ? [] : isRes ? [4,3] : [],
+      borderWidth: isCurr ? 2.3 : isRes ? 1.8 : 1,
+      borderDash:  [],  // solid line for all series
       opacity:     alpha,
-      pointRadius: isCurr ? 2 : 0,
+      pointRadius: 0,
       tension:     0.3,
       fill:        false,
       globalAlpha: alpha,
     });
   });
 
-  const chartConfig = {
-    type: 'line',
-    data: { datasets },
-    options: {
-      responsive:true, maintainAspectRatio:false,
-      plugins:{
-        legend:{ display:false },
-        tooltip:{mode:'index',intersect:false}
-      },
-      scales:{
-        x:{type:'linear', ticks:{maxTicksLimit:8, font:{size:9}}, grid:{color:'#1e2d4540'},
-           title:{display:true, text:'DTE →', font:{size:9}, color:'#4a6080'}},
-        y:{ticks:{font:{size:9}}, grid:{color:'#1e2d4540'}}
-      }
+  // Determine the overall max DTE across ALL years for this chart
+  // so the x-axis range stays fixed regardless of year visibility toggling
+  let overallMaxDte = 0;
+  Object.values(seasonData.years).forEach(yd => {
+    if (yd.dte && yd.dte.length) {
+      const maxLocal = Math.max(...yd.dte);
+      if (maxLocal > overallMaxDte) overallMaxDte = maxLocal;
     }
-  };
+  });
+
+  // Latest value of the current year (blue line) — for y-axis annotation
+  const currYearData = seasonData.years[currYear];
+  const currLatestVal = currYearData && currYearData.value && currYearData.value.length > 0
+    ? currYearData.value[0] : null;
+
+  // Determine decimal precision based on structure type
+  const isOutright = seasonData.structure_type === 'OUTRIGHT';
+  const decimalPlaces = isOutright ? 1 : 0;
 
   return `<div class="chart-card">
     <div class="chart-card-title">
@@ -1061,7 +1717,7 @@ function buildSeasonChart(key, seasonData, resonantYear, structLookup) {
     </div>
     <div class="chart-card-meta">${metaHtml}</div>
     <div class="chart-wrap" style="height:200px">
-      <canvas id="${cid}" data-chart='${JSON.stringify(chartConfig)}'></canvas>
+      <canvas id="${cid}" data-datasets='${JSON.stringify(datasets)}' data-decimal='${decimalPlaces}' data-chartname='${key}' data-max-dte='${overallMaxDte}' data-latest-val='${currLatestVal != null ? currLatestVal.toFixed(0) : ''}'></canvas>
     </div>
   </div>`;
 }
@@ -1109,18 +1765,8 @@ function renderSignals() {
     </tr>`;
   }).join('');
 
-  const ae = D.analog_exp;
-  const aeTbody = document.getElementById('analog-exp-tbody');
-  aeTbody.innerHTML = ae.map(r=>{
-    const dc = r.dominant_dir==='positive'?'var(--green)':'var(--red)';
-    return `<tr>
-      <td style="color:#fff">${r.metric}</td>
-      <td>${r.window}d</td>
-      <td style="color:${(r.weighted_mean||0)>0?'var(--green)':'var(--red)'}">${fmt(r.weighted_mean,4,true)}</td>
-      <td>${r.hit_ratio?Math.round(r.hit_ratio*100)+'%':'—'}</td>
-      <td style="color:${dc}">${r.dominant_dir}</td>
-    </tr>`;
-  }).join('');
+  // ── Trading Radar ──
+  renderTradingRadar();
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1130,155 +1776,306 @@ function renderAnalogs() {
   document.getElementById('resonance-badge').innerHTML =
     `<span class="resonance-pill">Most resonant year: ${D.meta.most_resonant_year||'—'}</span>`;
 
+  // ── Top Analogs Table: VIX Structures Focus ──
   const tbody = document.getElementById('analogs-tbody');
   tbody.innerHTML = D.analogs.map(a=>{
     const crc = regimeColour(a.curve_regime);
     const src = regimeColour(a.spx_regime);
-    const s5c  = (a.spx_5d_fwd_pct||0)>0?'var(--green)':'var(--red)';
-    const s21c = (a.spx_21d_fwd_pct||0)>0?'var(--green)':'var(--red)';
+    function structCol(v) { return v!=null ? ((v||0)>0?'color:var(--green)':'color:var(--red)') : 'color:var(--muted)'; }
     return `<tr>
       <td style="color:var(--muted)">${a.rank}</td>
       <td style="color:#fff;font-weight:500">${a.analog_date}</td>
-      <td style="color:var(--accent)">${a.composite_score?.toFixed(4)??'—'}</td>
+      <td style="color:var(--accent)">${a.composite_score?.toFixed(2)??'—'}</td>
       <td><span style="color:${crc};font-size:10px">${a.curve_regime||'—'}</span></td>
       <td><span style="color:${src};font-size:10px">${a.spx_regime||'—'}</span></td>
       <td>${a.vix_level?.toFixed(2)??'—'}</td>
-      <td style="color:${s5c}">${a.spx_5d_fwd_pct!=null?a.spx_5d_fwd_pct.toFixed(2)+'%':'—'}</td>
-      <td style="color:${(a.spread_G1G2_5d_chg||0)>0?'var(--green)':'var(--red)'}">${fmt(a.spread_G1G2_5d_chg,3,true)}</td>
-      <td style="color:${(a.fly_G1G2G3_5d_chg||0)>0?'var(--green)':'var(--red)'}">${fmt(a.fly_G1G2G3_5d_chg,3,true)}</td>
-      <td style="color:${s21c}">${a.spx_21d_fwd_pct!=null?a.spx_21d_fwd_pct.toFixed(2)+'%':'—'}</td>
+      <td style="${structCol(a.spread_G1G2_5d_chg)}">${fmt(a.spread_G1G2_5d_chg,0,true)}</td>
+      <td style="${structCol(a.spread_G1G2_10d_chg)}">${fmt(a.spread_G1G2_10d_chg,0,true)}</td>
+      <td style="${structCol(a.spread_G1G2_21d_chg)}">${fmt(a.spread_G1G2_21d_chg,0,true)}</td>
+      <td style="${structCol(a.fly_G1G2G3_5d_chg)}">${fmt(a.fly_G1G2G3_5d_chg,0,true)}</td>
+      <td style="${structCol(a.fly_G1G2G3_10d_chg)}">${fmt(a.fly_G1G2G3_10d_chg,0,true)}</td>
+      <td style="${structCol(a.fly_G1G2G3_21d_chg)}">${fmt(a.fly_G1G2G3_21d_chg,0,true)}</td>
+      <td style="${structCol(a.ratio12_G1G2G3_5d_chg)}">${fmt(a.ratio12_G1G2G3_5d_chg,0,true)}</td>
+      <td style="${structCol(a.ratio12_G1G2G3_10d_chg)}">${fmt(a.ratio12_G1G2G3_10d_chg,0,true)}</td>
+      <td style="${structCol(a.ratio12_G1G2G3_21d_chg)}">${fmt(a.ratio12_G1G2G3_21d_chg,0,true)}</td>
     </tr>`;
   }).join('');
 
-  const fc = D.feat_contrib;
-  if (fc && fc.length > 0) {
-    const groups = ['curve_shape','spx_state','vol_level','structure_pct','calendar_dte'];
-    const topN   = fc.slice(0, 8);
-    mkChart('chart-contrib', {
-      type:'bar',
-      data:{
-        labels: groups,
-        datasets: topN.map((c,i)=>({
-          label: c.analog_date,
-          data:  groups.map(g=>c[g]??0),
-          backgroundColor: YEAR_COLOURS[i%YEAR_COLOURS.length]+'80',
-          borderColor:     YEAR_COLOURS[i%YEAR_COLOURS.length],
-          borderWidth:1,
-        }))
-      },
-      options:{responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{labels:{font:{size:9},boxWidth:10}}},
-        scales:{x:{stacked:false,ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
-                y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
-    });
-  }
-
+  // ── Forward Guidance Charts ──
   const ae = D.analog_exp;
-  if (ae && ae.length) {
-    const fwdKeys = ['spx_5d_fwd_pct','spread_G1G2_5d_chg','fly_G1G2G3_5d_chg',
-                     'spx_21d_fwd_pct','spread_G1G2_21d_chg','fly_G1G2G3_21d_chg'];
-    const subset = ae.filter(r=>fwdKeys.includes(r.metric));
-    mkChart('chart-analog-fwd', {
-      type:'bar',
-      data:{
-        labels: subset.map(r=>`${r.metric} (${r.window}d)`),
-        datasets:[
-          {label:'Wtd Mean',data:subset.map(r=>r.weighted_mean),
-           backgroundColor: subset.map(r=>(r.weighted_mean||0)>0?'rgba(16,185,129,.6)':'rgba(239,68,68,.6)'),
-           borderColor: subset.map(r=>(r.weighted_mean||0)>0?'#10b981':'#ef4444'), borderWidth:1},
-        ]
-      },
-      options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
-        plugins:{legend:{display:false}},
-        scales:{x:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
-                y:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}}}}
-    });
-  }
+  renderForwardGuidanceCharts(ae);
+
 }
 
 // ═══════════════════════════════════════════════════════
-// EXPECTANCY DETAIL
+// FORWARD GUIDANCE CHARTS
 // ═══════════════════════════════════════════════════════
-function renderExpectancy() {
-  const sel = document.getElementById('exp-struct-select');
-  const structs = Object.keys(D.exp_detail).sort();
-  if (!sel.options.length) {
-    structs.forEach(s=>{ const o=document.createElement('option'); o.value=s; o.textContent=s; sel.appendChild(o); });
-  }
-  renderExpDetail();
-}
+let _fgMode = 'all';
 
-function setExpWindow(w) {
-  expWindow = w;
-  ['5','10','21'].forEach(x=>document.getElementById(`exp-w${x}`)?.classList.toggle('active', parseInt(x)===w));
-  renderExpDetail();
-}
-
-function renderExpDetail() {
-  const sname  = document.getElementById('exp-struct-select').value;
-  const detail = D.exp_detail[sname] || [];
-
-  const tbody = document.getElementById('exp-tbody');
-  tbody.innerHTML = detail.map(r=>{
-    const mc = (r.mean_move||0)>0?'var(--green)':'var(--red)';
-    const cc = r.confidence==='high'?'var(--green)': r.confidence==='medium'?'var(--yellow)':'var(--muted)';
-    return `<tr>
-      <td style="color:var(--muted);font-size:10px">${r.condition}</td>
-      <td style="font-size:10px;max-width:200px;overflow:hidden;text-overflow:ellipsis">${r.condition_value}</td>
-      <td>${r.n_obs}</td>
-      <td style="color:${mc}">${fmt(r.mean_move,3,true)}</td>
-      <td>${r.hit_ratio?Math.round(r.hit_ratio*100)+'%':'—'}</td>
-      <td>${fmt(r.p25,3,true)}</td>
-      <td>${fmt(r.p75,3,true)}</td>
-      <td style="color:${cc}">${r.confidence}</td>
-      <td style="color:var(--muted)">${r.specificity}</td>
-    </tr>`;
-  }).join('');
-
-  mkChart('chart-exp-bar', {
-    type:'bar',
-    data:{
-      labels: detail.map(r=>`${r.condition}:${(r.condition_value||'').slice(0,18)}`),
-      datasets:[{
-        label:'Mean Move (5d)',
-        data: detail.map(r=>r.mean_move),
-        backgroundColor: detail.map(r=>(r.mean_move||0)>0?'rgba(16,185,129,.5)':'rgba(239,68,68,.5)'),
-        borderColor: detail.map(r=>(r.mean_move||0)>0?'#10b981':'#ef4444'),
-        borderWidth:1,
-      }]
-    },
-    options:{responsive:true,maintainAspectRatio:false,indexAxis:'y',
-      plugins:{legend:{display:false}},
-      scales:{x:{ticks:{font:{size:9}},grid:{color:'#1e2d45'}},
-              y:{ticks:{font:{size:8},maxTicksLimit:12},grid:{color:'#1e2d45'}}}}
+function switchFwdGuidance(mode) {
+  _fgMode = mode;
+  document.querySelectorAll('.tab-btn').forEach(b => {
+    b.style.background = 'transparent';
+    b.style.color = 'var(--muted)';
   });
+  const btn = document.getElementById('fg-btn-'+mode);
+  if (btn) { btn.style.background = 'var(--bg2)'; btn.style.color = 'var(--text)'; }
+  renderForwardGuidanceCharts(D.analog_exp);
+}
 
-  const hist = D.struct_seasonal[sname];
-  if (hist) {
-    const currYear = hist.current_year;
-    const years    = Object.keys(hist.years).sort((a,b)=>b-a).slice(0,4);
-    const datasets = years.map((yr,i)=>{
-      const yd  = hist.years[yr];
-      const pts = yd.dte.map((d,j)=>({d,v:yd.value[j]})).sort((a,b)=>a.d-b.d);
-      const isCurr = yr===currYear;
+function renderForwardGuidanceCharts(ae) {
+  if (!ae || !ae.length) return;
+
+  const metrics = {
+    spread: ae.filter(r => r.metric.includes('spread_G1G2') && r.metric.includes('_chg')).sort((a,b)=>a.window-b.window),
+    fly:    ae.filter(r => r.metric.includes('fly_G1G2G3') && r.metric.includes('_chg')).sort((a,b)=>a.window-b.window),
+    ratio:  ae.filter(r => r.metric.includes('ratio12_G1G2G3') && r.metric.includes('_chg')).sort((a,b)=>a.window-b.window),
+  };
+
+  const allVisible = _fgMode === 'all';
+  const showSpread = allVisible || _fgMode === 'spread';
+  const showFly    = allVisible || _fgMode === 'fly';
+  const showRatio  = allVisible || _fgMode === 'ratio';
+
+  // ── Chart 1: SPREAD forward path ──
+  if (metrics.spread.length >= 2) {
+    renderStructFwdChart('chart-fwd-spread', 'FRONT SPREAD G1G2 — Forward Path', metrics.spread,
+      showSpread ? 1.0 : 0.15, '#3b82f6');
+  }
+
+  // ── Chart 2: FLY forward path ──
+  if (metrics.fly.length >= 2) {
+    renderStructFwdChart('chart-fwd-fly', 'FRONT FLY G1G2G3 — Forward Path', metrics.fly,
+      showFly ? 1.0 : 0.15, '#a855f7');
+  }
+
+  // ── Chart 3: RATIO 1:2 forward path ──
+  if (metrics.ratio.length >= 2) {
+    renderStructFwdChart('chart-fwd-ratio', 'FRONT RATIO 1:2 G1G2G3 — Forward Path', metrics.ratio,
+      showRatio ? 1.0 : 0.15, '#f97316');
+  }
+}
+
+function renderStructFwdChart(canvasId, title, data, opacity, color) {
+  const windows = data.map(r => r.window + 'd');
+  const means = data.map(r => r.weighted_mean||0);
+  const stds  = data.map(r => r.weighted_std||0);
+  const posRatios = data.map(r => r.pos_ratio||0);
+
+  mkChart(canvasId, {
+    type: 'bar',
+    data: {
+      labels: windows,
+      datasets: [
+        {
+          label: 'Wtd Mean Change',
+          data: means,
+          backgroundColor: means.map(v => v>=0 ? `rgba(16,185,129,${opacity*0.8})` : `rgba(239,68,68,${opacity*0.8})`),
+          borderColor: means.map(v => v>=0 ? '#10b981' : '#ef4444'),
+          borderWidth: 1,
+          yAxisID: 'y',
+        },
+        {
+          label: '±1 Std Dev',
+          data: stds,
+          type: 'line',
+          borderColor: `rgba(255,255,255,${opacity*0.4})`,
+          backgroundColor: 'transparent',
+          borderDash: [3,3],
+          pointRadius: 3,
+          pointBackgroundColor: `rgba(255,255,255,${opacity*0.5})`,
+          yAxisID: 'y',
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: { font: {size:9}, boxWidth: 10, color: `rgba(255,255,255,${opacity*0.7})` }
+        },
+        tooltip: {
+          callbacks: {
+            afterBody: function(items) {
+              const idx = items[0]?.dataIndex;
+              if (idx != null && posRatios[idx] != null) {
+                const dir = posRatios[idx] >= 0.5 ? '↑' : '↓';
+                const pct = (posRatios[idx]*100).toFixed(0);
+                return `Direction: ${dir} (${pct}% probability)`;
+              }
+              return '';
+            }
+          }
+        }
+      },
+      scales: {
+        x: { ticks: { font: {size:10}, color: `rgba(255,255,255,${opacity*0.6})` }, grid: { color: '#1e2d45' } },
+        y: {
+          ticks: { font: {size:9}, color: `rgba(255,255,255,${opacity*0.6})` },
+          grid: { color: '#1e2d45' },
+          title: { display: true, text: 'Change (100x VIX pts)', color: `rgba(255,255,255,${opacity*0.5})`, font: {size:9} }
+        }
+      },
+      animation: false,
+    },
+    plugins: [{
+      id: 'directionLabels',
+      afterDatasetsDraw(chart) {
+        const ctx = chart.ctx;
+        chart.data.datasets[0].data.forEach((val, i) => {
+          const meta = chart.getDatasetMeta(0);
+          const bar = meta.data[i];
+          if (!bar) return;
+          const pr = posRatios[i];
+          if (pr == null) return;
+          const dir = pr >= 0.5 ? '↑' : '↓';
+          const pct = (pr*100).toFixed(0);
+          const label = `${dir} ${pct}%`;
+          const x = bar.x;
+          // Position above or below bar depending on value sign
+          const y = val >= 0 ? bar.y - 6 : bar.y + 14;
+          ctx.save();
+          ctx.font = 'bold 10px monospace';
+          const textW = ctx.measureText(label).width;
+          const pad = 4;
+          const bgW = textW + pad*2;
+          const bgH = 16;
+          const bgX = x - bgW/2;
+          const bgY = val >= 0 ? y - bgH : y;
+          // Color based on direction confidence
+          let bgColor, textColor;
+          if (pr >= 0.70) { bgColor = 'rgba(16,185,129,0.85)'; textColor = '#fff'; }
+          else if (pr >= 0.55) { bgColor = 'rgba(16,185,129,0.5)'; textColor = '#e2e8f0'; }
+          else if (pr >= 0.45) { bgColor = 'rgba(234,179,8,0.6)'; textColor = '#e2e8f0'; }
+          else if (pr >= 0.30) { bgColor = 'rgba(239,68,68,0.5)'; textColor = '#e2e8f0'; }
+          else { bgColor = 'rgba(239,68,68,0.85)'; textColor = '#fff'; }
+          ctx.fillStyle = bgColor;
+          ctx.beginPath();
+          ctx.roundRect(bgX, bgY, bgW, bgH, 3);
+          ctx.fill();
+          ctx.fillStyle = textColor;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(label, x, bgY + bgH/2);
+          ctx.restore();
+        });
+      }
+    }]
+  });
+}
+
+// ═══════════════════════════════════════════════════════
+// TRADING RADAR
+// ═══════════════════════════════════════════════════════
+
+function renderTradingRadar() {
+  const grid = document.getElementById('radar-grid');
+  if (!grid) return;
+
+  // Build radar cards from signals + analog_exp
+  const signals = D.signals || [];
+  const analogExp = D.analog_exp || [];
+
+  // For each signal, find the matching analog_exp entries and compute a composite score
+  const cards = signals
+    .filter(s => radarFilter === 'ALL' || s.direction === radarFilter)
+    .map(s => {
+      // Find matching analog_exp entries for this structure across windows
+      const safeName = s.name.replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+      const aeMatches = analogExp.filter(a => a.metric && a.metric.toLowerCase().includes(safeName));
+
+      // Compute opportunity score: composite_signal × hit_ratio × (1 + |expected_move| bonus)
+      const hit = s.hit_ratio || 0;
+      const em  = Math.abs(s.expected_move || 0);
+      const comp = s.composite_signal || 0;
+      const oppScore = comp * hit * (1 + Math.min(em * 2, 0.5));
+
+      // Determine best window direction consistency
+      const bestWindow = s.best_window || '—';
+
+      // Strengths/weaknesses summary
+      const regimeOk = s.regime_aligned ? 1 : 0;
+      const pct3y    = s.pct_3y != null ? s.pct_3y : 50;
+      const isExtreme = pct3y >= 80 || pct3y <= 20;
+
       return {
-        label: yr, data: pts.map(p=>p.v),
-        borderColor: isCurr ? '#3b82f6' : YEAR_COLOURS[i],
-        borderWidth: isCurr ? 2.5 : 1.2,
-        pointRadius: isCurr ? 2 : 0, tension:.3, fill:false
+        name: s.name,
+        direction: s.direction,
+        conviction: s.conviction || 'low',
+        expectedMove: s.expected_move || 0,
+        hitRatio: hit,
+        posRatio: s.pos_ratio || 0,
+        oppScore: oppScore,
+        bestWindow: bestWindow,
+        regimeAligned: s.regime_aligned || false,
+        pct3y: pct3y,
+        isExtreme: isExtreme,
+        nObs: s.n_matched || 0,
+        p25: s.p25 || 0,
+        p75: s.p75 || 0,
+        allWindows: s.all_windows || [],
       };
     });
-    const dteLabels = (hist.years[currYear]?.dte||hist.years[years[0]]?.dte||[])
-      .slice().sort((a,b)=>a-b).map(d=>d+'d');
-    mkChart('chart-struct-hist', {
-      type:'line', data:{labels:dteLabels, datasets},
-      options:{responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{labels:{font:{size:9},boxWidth:10}}},
-        scales:{x:{ticks:{maxTicksLimit:10,font:{size:9}},grid:{color:'#1e2d4540'},
-                   title:{display:true,text:'DTE →',font:{size:9},color:'#4a6080'}},
-                y:{ticks:{font:{size:9}},grid:{color:'#1e2d4540'}}}}
-    });
+
+  // Sort
+  cards.sort((a, b) => {
+    if (radarSort === 'opp') return b.oppScore - a.oppScore;
+    if (radarSort === 'hit') return b.hitRatio - a.hitRatio;
+    if (radarSort === 'move') return Math.abs(b.expectedMove) - Math.abs(a.expectedMove);
+    return 0;
+  });
+
+  if (cards.length === 0) {
+    grid.innerHTML = '<div style="color:var(--muted);text-align:center;padding:20px;grid-column:1/-1">No signals match the current filter</div>';
+    return;
   }
+
+  grid.innerHTML = cards.map(c => {
+    const isLong = c.direction === 'LONG';
+    const dirColor = isLong ? 'var(--green)' : 'var(--red)';
+    const dirIcon = isLong ? '↑' : '↓';
+    const convColor = c.conviction === 'high' ? 'var(--green)' : c.conviction === 'medium' ? 'var(--yellow)' : 'var(--muted)';
+    const convLabel = c.conviction.toUpperCase();
+
+    // Bar fill for opportunity score (cap at 1.0, show as %)
+    const barPct = Math.min(Math.round(c.oppScore * 100), 100);
+
+    // Direction badge
+    const dirBadgeColor = isLong ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)';
+    const dirBadgeBorder = isLong ? 'rgba(16,185,129,0.5)' : 'rgba(239,68,68,0.5)';
+
+    // Window label
+    const winLabel = c.bestWindow !== '—' ? `Best: ${c.bestWindow}d` : '';
+
+    // Regime alignment
+    const regimeLabel = c.regimeAligned ? '✓ Regime Aligned' : '⚠ Mixed Regime';
+    const regimeColor = c.regimeAligned ? 'var(--green)' : 'var(--yellow)';
+
+    return `<div class="radar-card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px">
+        <div>
+          <div class="rc-title">${c.name}</div>
+          <div class="rc-sub">${winLabel}</div>
+        </div>
+        <span style="background:${dirBadgeColor};color:${dirColor};border:1px solid ${dirBadgeBorder};border-radius:3px;padding:1px 8px;font-size:10px;font-family:var(--mono);font-weight:700">${dirIcon} ${c.expectedMove > 0 ? '+' : ''}${c.expectedMove.toFixed(1)}</span>
+      </div>
+
+      <div class="rc-stat"><span class="l">Hit Rate</span><span class="v" style="color:${c.hitRatio >= 0.65 ? 'var(--green)' : c.hitRatio >= 0.5 ? 'var(--yellow)' : 'var(--red)'}">${Math.round(c.hitRatio*100)}%</span></div>
+      <div class="rc-stat"><span class="l">Direction Bias</span><span class="v" style="color:${dirColor}">${dirIcon} ${Math.round(c.posRatio*100)}%</span></div>
+      <div class="rc-stat"><span class="l">Conviction</span><span class="v" style="color:${convColor}">${convLabel}</span></div>
+      <div class="rc-stat"><span class="l">Regime</span><span class="v" style="color:${regimeColor};font-size:10px">${regimeLabel}</span></div>
+      <div class="rc-stat"><span class="l">3Y Percentile</span><span class="v" style="color:${c.pct3y >= 80 ? '#ef4444' : c.pct3y <= 20 ? '#3b82f6' : 'var(--muted)'}">${c.pct3y.toFixed(0)}% ${c.pct3y >= 90 ? '◄◄' : c.pct3y <= 10 ? '►►' : c.pct3y >= 80 ? '◄' : c.pct3y <= 20 ? '►' : ''}</span></div>
+      <div class="rc-stat"><span class="l">Range (P25/P75)</span><span class="v" style="color:var(--muted);font-size:10px">${c.p25.toFixed(1)} / ${c.p75.toFixed(1)}</span></div>
+      <div class="rc-stat"><span class="l">Observations</span><span class="v" style="color:var(--muted)">${c.nObs}</span></div>
+
+      <div class="rc-bar"><div class="rc-bar-fill" style="width:${barPct}%;background:${isLong ? '#10b981' : '#ef4444'}"></div></div>
+
+      <div style="display:flex;gap:4px;margin-top:4px;flex-wrap:wrap">
+        <span class="rc-tag" style="background:${dirBadgeColor};color:${dirColor}">${dirIcon} ${c.direction}</span>
+        <span class="rc-tag" style="background:rgba(100,116,139,0.2);color:#94a3b8">Score: ${c.oppScore.toFixed(3)}</span>
+      </div>
+    </div>`;
+  }).join('');
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1287,10 +2084,14 @@ function renderExpDetail() {
 Chart.defaults.color = '#4a6080';
 Chart.defaults.borderColor = '#1e2d45';
 
-function mkChart(id, config) {
+function mkChart(id, config, extraPlugin) {
   if (charts[id]) { charts[id].destroy(); }
   const el = document.getElementById(id);
   if (!el) return;
+  if (extraPlugin) {
+    if (!config.plugins) config.plugins = [];
+    config.plugins.push(extraPlugin);
+  }
   charts[id] = new Chart(el, config);
 }
 
@@ -1307,6 +2108,30 @@ function pct(v) {
   return (v*100).toFixed(2)+'%';
 }
 function sleep(ms) { return new Promise(r=>setTimeout(r,ms)); }
+
+// ── Info icon tooltip ──
+(function() {
+  document.querySelectorAll('.info-icon').forEach(el => {
+    const tip = el.querySelector('.tip-text');
+    if (!tip) { console.warn('no .tip-text for', el); return; }
+    tip.style.display = 'none';
+    const arrow = document.createElement('div');
+    arrow.className = '_arrow';
+    tip.appendChild(arrow);
+    el.addEventListener('mouseenter', function() {
+      const r = this.getBoundingClientRect();
+      const tipW = Math.min(340, window.innerWidth - 40);
+      tip.style.cssText =
+        'display:block;position:fixed;left:'+(r.left+r.width/2)+'px;top:'+(r.top-10)+'px;'+
+        'transform:translate(-50%,-100%);background:#1e293b;color:#e2e8f0;font-size:11px;'+
+        'font-family:var(--mono);padding:7px 10px;border-radius:5px;width:max-content;'+
+        'max-width:'+tipW+'px;line-height:1.45;text-align:center;white-space:normal;'+
+        'z-index:9999;box-shadow:0 4px 14px rgba(0,0,0,0.5);pointer-events:none;';
+      arrow.style.cssText = 'position:absolute;left:50%;top:100%;transform:translateX(-50%);border:6px solid transparent;border-top-color:#1e293b;';
+    });
+    el.addEventListener('mouseleave', function() { tip.style.display = 'none'; });
+  });
+})();
 
 init();
 </script>

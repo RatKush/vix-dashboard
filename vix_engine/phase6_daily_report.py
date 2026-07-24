@@ -755,25 +755,13 @@ def build_report(master_df:  pd.DataFrame,
                  p4_result:  dict,
                  p5_result:  dict) -> dict:
     """Full Phase 6 pipeline."""
-    sep = "─" * 62
-    print(sep)
-    print("  VIX TERM STRUCTURE ENGINE  ·  Phase 6: Daily Report")
-    print(sep)
-
-    print("\n[1/2]  Building text report...")
+    print(f"  Phase 6: Daily Report  ...  ", end="")
     text_report = build_text_report(master_df, p2_result, p3_result, p4_result, p5_result)
-    print(f"         {len(text_report):,} chars, {text_report.count(chr(10))} lines")
 
-    print("\n[2/2]  Building HTML dashboard...")
     html_dashboard = build_html_dashboard(master_df, p2_result, p3_result, p4_result, p5_result)
-    print(f"         {len(html_dashboard):,} chars")
 
     report_date = str(master_df.index.max().date())
-    print(f"\n{sep}")
-    print("  PHASE 6 COMPLETE")
-    print(f"  Report date: {report_date}")
-    print(sep)
-
+    print("OK")
     return {"text_report": text_report, "html_dashboard": html_dashboard,
             "report_date": report_date}
 
